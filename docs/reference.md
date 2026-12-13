@@ -436,7 +436,9 @@ before any idea runs a later rung. `open` says in words what the open settings d
 - `brief.promote(variant, by=name)` picks the one variant that faces the held-out data, after its
   last development rung passed. A second promotion is refused.
 - `brief.sheet()` renders the brief, what researchers may change, the rules, and every variant with
-  its reason, kill rule, furthest rung, verdict, and notes. A fresh agent can resume from it alone.
+  its reason, kill rule, furthest rung, measured effect at every development rung it reached, verdict,
+  and notes. A fresh agent can resume from it alone. Compare a variant's effects across rungs before
+  promoting it: a cheap rung can rank ideas differently from a costly one.
 
 The statistics do not change: only the promoted variant opens the held-out data, once. A `Study`
 built without a brief keeps its spec hash, since `variant` enters the hash only when set. DSPy
