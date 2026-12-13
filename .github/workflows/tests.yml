@@ -16,8 +16,12 @@ concurrency:
 
 jobs:
   core:
-    name: Core with no extras
+    name: Core with no extras, Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -30,7 +34,7 @@ jobs:
 
       - name: Install the package alone
         run: |
-          uv venv -p 3.11 .venv-core
+          uv venv -p ${{ matrix.python-version }} .venv-core
           uv pip install -p .venv-core -e . pytest
 
       - name: Assert importing gauntlet loads no optional package
@@ -46,8 +50,12 @@ jobs:
         run: .venv-core/bin/python -m pytest -m "not llm_live and not extra"
 
   full:
-    name: Locked GEPA and DSPy extras
+    name: Locked GEPA and DSPy extras, Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -62,15 +70,15 @@ jobs:
             **/uv.lock
 
       - name: Install the locked environment
-        run: uv sync --locked -p 3.11
+        run: uv sync --locked -p ${{ matrix.python-version }}
 
       - name: Run every default test, DSPy and GEPA included
         run: uv run --no-sync pytest -m "not llm_live and not extra" -rs
 
       - name: Run the offline DSPy starter as its README writes it
         run: |
-          uv run --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --check
-          uv run --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --campaign runs/offline
+          uv run -p ${{ matrix.python-version }} --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --check
+          uv run -p ${{ matrix.python-version }} --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --campaign runs/offline
 
       - name: Type-check and lint the package
         run: |
