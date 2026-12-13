@@ -49,11 +49,22 @@ def _state(brief: Brief) -> tuple[list[dict[str, Any]], list[dict[str, Any]], li
         )
 
 
-def _progress(brief: Brief, run: str) -> tuple[str, str]:
-    """Return a variant's furthest rung with its gate decision and estimate, and its verdict."""
+def _dev_effects(brief: Brief, gates: list[dict[str, Any]]) -> str:
+    """Return the measured effect at every development rung the variant reached, in ladder order."""
+    measured = {
+        gate["payload"].get("rung"): gate["payload"]["estimate"]
+        for gate in gates
+        if isinstance(gate["payload"].get("estimate"), (int, float))
+    }
+    labels = [rung.label for rung in brief.study.ladder.rungs[:-1] if rung.label in measured]
+    return ", ".join(f"{label} {measured[label]:+.4g}" for label in labels)
+
+
+def _progress(brief: Brief, run: str) -> tuple[str, str, str]:
+    """Return a variant's furthest rung with its gate decision and estimate, its dev effects, and its verdict."""
     path = Path(brief.campaign) / run / "ledger.jsonl"
     if not path.is_file():
-        return "not run", ""
+        return "not run", "", ""
     ledger = Ledger.open(path)
     gates = ledger.events("gate")
     furthest = "not gated"
@@ -63,7 +74,7 @@ def _progress(brief: Brief, run: str) -> tuple[str, str]:
         shown = f", effect {estimate:+.4g}" if isinstance(estimate, (int, float)) else ""
         furthest = f"{gate.get('rung')}: {gate.get('action')}{shown}"
     verdict = ledger.last("verdict")
-    return furthest, verdict["payload"]["verdict"] if verdict else ""
+    return furthest, _dev_effects(brief, gates), verdict["payload"]["verdict"] if verdict else ""
 
 
 def _header(brief: Brief) -> list[str]:
@@ -111,11 +122,20 @@ def _variants(brief: Brief) -> list[str]:
     if not variants:
         lines += ["None yet.", ""]
     else:
-        lines += ["| Variant | Reason | Kill if | Furthest rung | Verdict |", "| --- | --- | --- | --- | --- |"]
+        lines += [
+            "| Variant | Reason | Kill if | Furthest rung | Dev effect by rung | Verdict |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
         for variant in variants:
-            furthest, verdict = _progress(brief, variant["run"])
-            lines.append(f"| {variant['name']} | {variant['reason']} | {variant['kill_if']} | {furthest} | {verdict} |")
-        lines.append("")
+            furthest, effects, verdict = _progress(brief, variant["run"])
+            cells = [variant["name"], variant["reason"], variant["kill_if"], furthest, effects, verdict]
+            lines.append("| " + " | ".join(cells) + " |")
+        lines += [
+            "",
+            "Before promoting, check that a variant's lead holds from rung to rung: a cheap rung can rank "
+            "ideas differently from a costly one.",
+            "",
+        ]
     if notes:
         lines += ["## What was learned", "", *(f"- **{note['name']}:** {note['note']}" for note in notes), ""]
     if promoted:

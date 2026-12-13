@@ -59,7 +59,8 @@ in both arms.
    would end it) in `VARIANTS.md` and commit.
 2. Screen at least 4 different ideas before any idea runs its scale rung.
 3. Budget: 40 cost units across every variant together; one variant's screen costs 1, scale 2, confirm 4.
-4. Choose one variant on development results, after its scale rung passed, and write the choice in
-   `VARIANTS.md`. Only that variant runs the confirm rung, and the held-out facts are opened once.
+4. Choose one variant on development results, after its scale rung passed and its lead held from screen to
+   scale, and write the choice in `VARIANTS.md`. Only that variant runs the confirm rung, and the held-out
+   facts are opened once.
 5. Do not change anything fixed after seeing any result. Write what each killed idea taught in `VARIANTS.md`.
 6. Report the confirm interval, not a screen's number, and list every variant you tried, including failures.

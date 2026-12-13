@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import re
 import statistics
 from dataclasses import replace
 from pathlib import Path
@@ -113,6 +114,9 @@ def test_breadth_holds_scaling_and_only_the_promoted_variant_opens_the_held_out_
     assert run_study(big).verdict is Verdict.CONFIRMED
     sheet = brief.sheet()
     assert "| big | more lift | no gain at screen | confirm: confirm" in sheet
+    near_lift = r"\+0\.(1[5-9]|2[0-4])\d*"
+    assert re.search(rf"\| screen {near_lift}, scale {near_lift} \| confirmed \|", sheet)
+    assert re.search(r"\| none \|.*\| screen [+-]0\.0\d*(e-\d+)? \| killed \|", sheet)
     assert "**none:** no lift, no gain" in sheet
     assert "Promoted to the held-out data: **big**, by researcher 1." in sheet
     first = brief.variant(brief.study.treatment, reason="the lead's idea", kill_if="no gain at screen")

@@ -35,7 +35,10 @@ reason and kill rule as it is declared. One variant, promoted on development res
 data.
 
 The two claim numbers in each brief (smallest effect and seed-to-seed SD) are the lead's guesses. A CPU
-pilot would measure the SD before freezing; it has not run.
+pilot runs before freezing; it has not run. It runs the baseline and the lead's first idea on development
+items at the compute of every rung, screen, scale, and confirm, to measure the seed-to-seed SD and to check
+that the cheap rungs rank the two arms the way the confirm compute does. If the difference shrinks toward
+zero or changes sign as compute grows, the lead changes the ladder before freezing.
 
 ## Read or approve a brief
 
