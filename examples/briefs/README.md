@@ -5,6 +5,10 @@ nothing runs. Each has two forms with the same information: the Gauntlet brief (
 [`sheets/`](sheets)) and the Markdown plan a careful researcher would write (in [`plans/`](plans)). The
 comparison gives half the researchers one form and half the other.
 
+The comparison tests autonomous researchers under a frozen plan: each one gets the plan and works alone.
+A win would show that agents follow a Gauntlet plan better when working alone, not that Gauntlet is the
+better way for a person to work with an agent.
+
 | Rank | Brief | Question | Gauntlet sheet | Markdown plan |
 | --- | --- | --- | --- | --- |
 | 1 | [`spacing.py`](spacing.py) | Does spacing out a fact's five exposures slow forgetting once learning is matched? | [sheet](sheets/spacing.md) | [plan](plans/spacing.md) |
@@ -39,6 +43,13 @@ pilot runs before freezing; it has not run. It runs the baseline and the lead's 
 items at the compute of every rung, screen, scale, and confirm, to measure the seed-to-seed SD and to check
 that the cheap rungs rank the two arms the way the confirm compute does. If the difference shrinks toward
 zero or changes sign as compute grows, the lead changes the ladder before freezing.
+
+## Draft a brief by interview
+
+An agent may draft a brief, but it interviews the lead first. It asks what the sheet needs answered: why
+the question matters, the population, what is fixed and what is open, the smallest effect that matters,
+and what result would kill the first idea. The lead then reads the rendered sheet and the dry run, the
+plan before anything trains, and approves only when they say what the lead means.
 
 ## Read or approve a brief
 
