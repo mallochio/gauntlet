@@ -7,7 +7,7 @@ import importlib
 
 import pytest
 
-from gepa.oa.study import Arm, CheckResult, Claim, Split, Splits, Study, check, confirm, ladder, screen
+from gauntlet import Arm, CheckResult, Claim, Split, Splits, Study, check, confirm, ladder, screen
 
 
 def _score(candidate, context):
@@ -47,7 +47,7 @@ def test_a_check_built_from_a_partial_hashes_the_project_files_its_function_uses
     (tmp_path / package / "__init__.py").write_text("")
     (tmp_path / package / "limits.py").write_text("def within(limit):\n    return limit > 0\n")
     (tmp_path / package / "rules.py").write_text(
-        f"from gepa.oa.study import CheckResult\nfrom {package}.limits import within\n\n\n"
+        f"from gauntlet import CheckResult\nfrom {package}.limits import within\n\n\n"
         "def allowed(limit):\n    return CheckResult(within(limit), f'limit {limit}')\n"
     )
     monkeypatch.syspath_prepend(str(tmp_path))

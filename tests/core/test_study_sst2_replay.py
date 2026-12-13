@@ -17,9 +17,9 @@ from typing import Any
 
 import pytest
 
-from gepa.oa.study import Arm, Claim, EvaluationResult, Ladder, Rung, RunContext, Split, Splits, Study, Verdict, run_study
+from gauntlet import Arm, Claim, EvaluationResult, Ladder, Rung, RunContext, Split, Splits, Study, Verdict, run_study
 
-_RESULTS = Path(__file__).resolve().parents[3] / "examples" / "dspy_study" / "sentiment" / "results"
+_RESULTS = Path(__file__).resolve().parents[2] / "examples" / "dspy_study" / "sentiment" / "results"
 _RUNGS = (("screen", 20.0), ("scale", 40.0), ("confirm", 60.0))
 
 

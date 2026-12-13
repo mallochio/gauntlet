@@ -6,8 +6,8 @@ import math
 import statistics
 from collections.abc import Sequence
 
-from gepa.oa.study.estimates import EffectEstimate, sample_sd
-from gepa.oa.study.tdist import t_quantile
+from gauntlet.estimates import EffectEstimate, sample_sd
+from gauntlet.tdist import t_quantile
 
 
 def mean_t_test(values: Sequence[float], *, confidence: float = 0.95) -> EffectEstimate:

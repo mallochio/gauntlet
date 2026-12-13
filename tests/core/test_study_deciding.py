@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     EvaluationResult,
@@ -29,13 +29,13 @@ from gepa.oa.study import (
     screen,
     verdict,
 )
-from gepa.oa.study.item_interval import seed_item_interval
+from gauntlet.item_interval import seed_item_interval
 
 DECIDING = {"_apply_gate", "_budget_stop", "_power_stop", "extend_target", "terminal_gate"}
 FAULTS = {
-    "power stop before confirm": ("gepa.oa.study.runner._power_stop", 0),
-    "confirm gate": ("gepa.oa.study.rung_gate._confirm_result", 1),
-    "verdict summary": ("gepa.oa.study.verdict.format_summary", 1),
+    "power stop before confirm": ("gauntlet.runner._power_stop", 0),
+    "confirm gate": ("gauntlet.rung_gate._confirm_result", 1),
+    "verdict summary": ("gauntlet.verdict.format_summary", 1),
 }
 
 

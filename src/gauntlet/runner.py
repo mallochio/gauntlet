@@ -10,30 +10,50 @@ completed runs.
 
 from __future__ import annotations
 
+import importlib.util
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Any
 
-from gepa.oa.study.brief_rules import admit, before_rung
-from gepa.oa.study.campaign import Campaign
-from gepa.oa.study.checks import _budget_stop, _power_stop, _run_preflight, crash_verdict
-from gepa.oa.study.deciding import decide
-from gepa.oa.study.extension import extend_target, run_seeds
-from gepa.oa.study.gate_ledger import last_gate_payload, terminal_gate
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.ledger import Ledger, MemoryLedger
-from gepa.oa.study.referee import RefereeError
-from gepa.oa.study.registration import _ensure_registration, exclusive_run, open_ledger
-from gepa.oa.study.run_boundary import run_one
-from gepa.oa.study.rung_gate import _apply_gate
-from gepa.oa.study.search_runner import _resolve_treatment
-from gepa.oa.study.spec import Arm, Study
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.verdict import StudyResult, _record_verdict, result_from_ledger, spec_change
-from gepa.optimize_anything import optimize_anything
+from gauntlet.brief_rules import admit, before_rung
+from gauntlet.campaign import Campaign
+from gauntlet.checks import _budget_stop, _power_stop, _run_preflight, crash_verdict
+from gauntlet.deciding import decide
+from gauntlet.extension import extend_target, run_seeds
+from gauntlet.gate_ledger import last_gate_payload, terminal_gate
+from gauntlet.gates import Verdict
+from gauntlet.ledger import Ledger, MemoryLedger
+from gauntlet.referee import RefereeError
+from gauntlet.registration import _ensure_registration, exclusive_run, open_ledger
+from gauntlet.run_boundary import run_one
+from gauntlet.rung_gate import _apply_gate
+from gauntlet.search import Search
+from gauntlet.search_runner import _resolve_treatment
+from gauntlet.spec import Arm, Study
+from gauntlet.synthetic import Rung
+from gauntlet.verdict import StudyResult, _record_verdict, result_from_ledger, spec_change
 
 __all__ = ["StudyResult", "run_on_ledger", "run_study"]
+
+
+def _require_search_engine(study: Study) -> None:
+    """Refuse a Search study before it registers when GEPA's optimize_anything is not installed."""
+    if not isinstance(study.treatment, Search):
+        return
+    try:
+        found = importlib.util.find_spec("gepa.oa.config") is not None
+    except ModuleNotFoundError:
+        found = False
+    if not found:
+        raise ImportError('a Search treatment runs GEPA\'s optimize_anything; pip install "gauntlet-ml[gepa]"')
+
+
+def optimize_anything(*args: Any, **kwargs: Any) -> Any:
+    """Run GEPA's ``optimize_anything``, importing GEPA only when a study searches."""
+    from gepa.optimize_anything import optimize_anything as run
+
+    return run(*args, **kwargs)
 
 
 def _previous_crash(study: Study, ledger: Ledger, existing_runs: dict[str, dict[str, Any]]) -> StudyResult | None:
@@ -175,6 +195,7 @@ def run_on_ledger(study: Study, ledger: Ledger, path: Path, campaign: Campaign |
 
 def _run_on_ledger(study: Study, ledger: Ledger, path: Path, campaign: Campaign | None) -> StudyResult:
     """Run or resume a study on a ledger the caller has locked (or a memory ledger)."""
+    _require_search_engine(study)
     if ledger.last("verdict") is None:
         admit(study, ledger, campaign)
     registration = _ensure_registration(study, ledger)

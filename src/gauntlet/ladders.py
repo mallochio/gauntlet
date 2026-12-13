@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from gepa.oa.study.entities import Ladder
-from gepa.oa.study.synthetic import Rung
+from gauntlet.entities import Ladder
+from gauntlet.synthetic import Rung
 
 
 @dataclass(frozen=True)

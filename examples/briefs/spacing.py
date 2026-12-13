@@ -1,17 +1,17 @@
 """Draft brief 1: does spacing out a fact's exposures slow forgetting once learning is matched?
 
-    uv run python -m examples.study.briefs.spacing --sheet        # read the brief; runs nothing
-    uv run python -m examples.study.briefs.spacing --approve Ana  # a person approves it, at a terminal
+    uv run python -m examples.briefs.spacing --sheet        # read the brief; runs nothing
+    uv run python -m examples.briefs.spacing --approve Ana  # a person approves it, at a terminal
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from examples.study.briefs.common import main
-from examples.study.briefs.facts import LAST, exposure_steps, facts, forgetting, unseen
-from examples.study.template import rung_items, scored
-from gepa.oa.study import (
+from examples.briefs.common import main
+from examples.briefs.facts import LAST, exposure_steps, facts, forgetting, unseen
+from examples.template import rung_items, scored
+from gauntlet import (
     Arm,
     Brief,
     CheckResult,

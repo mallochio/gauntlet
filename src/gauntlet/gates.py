@@ -13,8 +13,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 
-from gepa.oa.study.stats import EffectEstimate, fits, power_needs, power_of_test, seeds_for_power
-from gepa.oa.study.trend import TrendPoint, fit_trend
+from gauntlet.stats import EffectEstimate, fits, power_needs, power_of_test, seeds_for_power
+from gauntlet.trend import TrendPoint, fit_trend
 
 
 class EffectType(str, Enum):

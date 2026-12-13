@@ -18,12 +18,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.pairs import counted_payloads, pair_seeds
-from gepa.oa.study.synthetic import Rung
+from gauntlet.ledger import Ledger
+from gauntlet.pairs import counted_payloads, pair_seeds
+from gauntlet.synthetic import Rung
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import Study
+    from gauntlet.spec import Study
 
 SCORE_LIMIT = 1e50
 _HOW = "return EvaluationResult(metrics=..., info={'item_scores': {item_id: score, ...}}) with one score per evaluation item"

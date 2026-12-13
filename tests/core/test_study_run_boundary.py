@@ -14,7 +14,7 @@ from typing import Any, cast
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     EvaluationResult,

@@ -13,7 +13,7 @@ The model is intentionally simple and fully auditable:
   reference (usually final) rung.
 
 The published error rates do not come from this model. They come from
-:mod:`gepa.oa.study.monte_carlo`, which runs simulated seeds through the real
+:mod:`gauntlet.monte_carlo`, which runs simulated seeds through the real
 runner.
 """
 
@@ -23,10 +23,10 @@ import math
 import random
 from dataclasses import dataclass
 
-from gepa.oa.study.gates import (
+from gauntlet.gates import (
     EffectType,
 )
-from gepa.oa.study.stats import EffectEstimate, cluster_bootstrap, paired_bootstrap
+from gauntlet.stats import EffectEstimate, cluster_bootstrap, paired_bootstrap
 
 
 @dataclass(frozen=True)

@@ -35,14 +35,14 @@ import statistics
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
-from gepa.oa.study.estimates import EffectEstimate, sample_sd
-from gepa.oa.study.gates import EffectType, GateAction, GateConfig, decide_gate, expected_effect
-from gepa.oa.study.item_interval import interval_from_terms
-from gepa.oa.study.skew import FALSE_FLAG_RATE, MIN_PAIRS
-from gepa.oa.study.stats import fits, seeds_for_power
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.tdist import t_quantile
-from gepa.oa.study.trend import TrendPoint, fit_trend
+from gauntlet.estimates import EffectEstimate, sample_sd
+from gauntlet.gates import EffectType, GateAction, GateConfig, decide_gate, expected_effect
+from gauntlet.item_interval import interval_from_terms
+from gauntlet.skew import FALSE_FLAG_RATE, MIN_PAIRS
+from gauntlet.stats import fits, seeds_for_power
+from gauntlet.synthetic import Rung
+from gauntlet.tdist import t_quantile
+from gauntlet.trend import TrendPoint, fit_trend
 
 DEFAULT_TRIALS = 300
 REQUIRED_MARGIN = 0.02

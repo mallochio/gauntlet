@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from gepa.oa.study.preflight._types import CheckResult, PreflightAdapter, PreflightCheck
+from gauntlet.preflight._types import CheckResult, PreflightAdapter, PreflightCheck
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import RunContext
+    from gauntlet.spec import RunContext
 
 
 def _check(passed: bool, detail: str) -> CheckResult:

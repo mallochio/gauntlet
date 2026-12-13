@@ -12,7 +12,7 @@ sums by at least 0.02 nats, for a tiny character model learning two-number addit
 
 ## Setup
 
-- Code: `examples/study/lm_toy.py` (the model and sums) and `examples/study/briefs/spillover.py` (the
+- Code: `examples/lm_toy.py` (the model and sums) and `examples/briefs/spillover.py` (the
   evaluator and checks). 160 training sums, 120 development sums, 120 held-out sums.
 - A run fine-tunes the pretrained base on the training sums, plus eight copies of each wrong sum, for the
   rung's steps, with loss on answer characters only.

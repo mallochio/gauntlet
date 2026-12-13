@@ -96,4 +96,4 @@ and readability numbers, and a plain statement of where prose is as good or bett
 The comparison does not decide whether the calibration claim is true; that is the
 main study's verdict.
 
-The harness is `python -m examples.study.calibration.compare.mutations`.
+The harness is `python -m examples.calibration.compare.mutations`.

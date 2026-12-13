@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from gepa.oa.study.estimates import EffectEstimate
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.spec import Study
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.trend import TrendPoint
+from gauntlet.estimates import EffectEstimate
+from gauntlet.gates import Verdict
+from gauntlet.ledger import Ledger
+from gauntlet.spec import Study
+from gauntlet.synthetic import Rung
+from gauntlet.trend import TrendPoint
 
 _TERMINAL_VERDICTS = {
     "confirm": Verdict.CONFIRMED,

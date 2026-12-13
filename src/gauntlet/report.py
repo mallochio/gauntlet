@@ -5,15 +5,15 @@ from __future__ import annotations
 import statistics
 from typing import Any
 
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.item_baseline import ItemBaseline, item_baseline
-from gepa.oa.study.item_interval import SEEDS_AND_ITEMS, ItemInterval, rung_item_interval
-from gepa.oa.study.item_scores import item_table, unmatched_reason
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.pairs import counted_payloads
-from gepa.oa.study.skew import observed_skew, skew_line
-from gepa.oa.study.spec import Study
-from gepa.oa.study.synthetic import Rung
+from gauntlet.gates import Verdict
+from gauntlet.item_baseline import ItemBaseline, item_baseline
+from gauntlet.item_interval import SEEDS_AND_ITEMS, ItemInterval, rung_item_interval
+from gauntlet.item_scores import item_table, unmatched_reason
+from gauntlet.ledger import Ledger
+from gauntlet.pairs import counted_payloads
+from gauntlet.skew import observed_skew, skew_line
+from gauntlet.spec import Study
+from gauntlet.synthetic import Rung
 
 SEED_ONLY = (
     "What the intervals cover: seed-to-seed variation on the evaluation items that were run. "

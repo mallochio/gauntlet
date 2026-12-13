@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     Ladder,
@@ -21,7 +21,7 @@ from gepa.oa.study import (
     check_study,
     run_study,
 )
-from gepa.oa.study.trend_simulation import TrendConfig, run_grid, run_row
+from gauntlet.trend_simulation import TrendConfig, run_grid, run_row
 
 
 _GROWTH_OFFSETS = (0.002, -0.002, 0.001, -0.001, 0.002, -0.002, 0.001, -0.001, 0.002, -0.002, 0.001, -0.001)

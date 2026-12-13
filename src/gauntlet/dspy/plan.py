@@ -7,10 +7,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from gepa.adapters.dspy_study.arms import Arm, stable_config
-from gepa.oa.study import Claim, Ladder, PreflightCheck, RunContext, Rung, Splits
-from gepa.oa.study.fingerprint import canonical_json
-from gepa.oa.study.preflight import CheckResult, FingerprintedCheck
+from gauntlet import Claim, Ladder, PreflightCheck, RunContext, Rung, Splits
+from gauntlet.dspy.arms import Arm, stable_config
+from gauntlet.fingerprint import canonical_json
+from gauntlet.preflight import CheckResult, FingerprintedCheck
 
 __all__ = [
     "arm_label",

@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     CheckResult,
     Claim,
@@ -28,7 +28,7 @@ from gepa.oa.study import (
     run_study,
     split_disjointness_check,
 )
-from gepa.oa.study.preflight.core import held_out_used_once
+from gauntlet.preflight.core import held_out_used_once
 
 DEV = tuple(f"d{index}" for index in range(120))
 HELD_OUT = tuple(f"h{index}" for index in range(120))

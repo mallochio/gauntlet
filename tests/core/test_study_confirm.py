@@ -16,7 +16,7 @@ from _confirm_helpers import (
     make_study,
 )
 
-from gepa.oa.study import (
+from gauntlet import (
     CheckResult,
     Ledger,
     LedgerIntegrityError,
@@ -27,7 +27,7 @@ from gepa.oa.study import (
     open_confirm_split,
     run_study,
 )
-from gepa.oa.study.preflight.core import deterministic_replay
+from gauntlet.preflight.core import deterministic_replay
 
 
 def test_evaluator_only_receives_held_out_items_at_confirm(tmp_path: Path) -> None:

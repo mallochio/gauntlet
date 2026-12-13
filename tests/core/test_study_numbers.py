@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import importlib.util
 from collections.abc import Callable
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 
-import numpy as np
 import pytest
 
-from gepa.oa.study import (
+if importlib.util.find_spec("numpy") is not None:
+    import numpy as np
+
+from gauntlet import (
     Arm,
     Claim,
     EvaluationResult,
@@ -25,6 +28,9 @@ from gepa.oa.study import (
     run_study,
     screen,
 )
+
+if importlib.util.find_spec("numpy") is None:
+    pytest.skip("needs numpy", allow_module_level=True)
 
 KINDS: dict[str, Callable[[float], object]] = {
     "int or float": lambda value: int(value) if value == int(value) else value,

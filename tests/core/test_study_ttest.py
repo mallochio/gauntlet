@@ -6,8 +6,8 @@ import random
 
 import pytest
 
-from gepa.oa.study.t_test import mean_t_test, one_sided_null_rate, paired_t_test
-from gepa.oa.study.tdist import t_quantile
+from gauntlet.t_test import mean_t_test, one_sided_null_rate, paired_t_test
+from gauntlet.tdist import t_quantile
 
 
 def test_t_quantiles_match_published_values() -> None:

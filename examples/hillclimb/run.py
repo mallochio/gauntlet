@@ -1,7 +1,7 @@
 """Run every scripted hillclimber under both arms and print the rates and the protocol's judgments.
 
-uv run python -m examples.study.hillclimb.run
-uv run python -m examples.study.hillclimb.run --reps 200 --guard-reps 50
+uv run python -m examples.hillclimb.run
+uv run python -m examples.hillclimb.run --reps 200 --guard-reps 50
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from examples.study.hillclimb.agents import (
+from examples.hillclimb.agents import (
     Agent,
     Outcome,
     g_extend,
@@ -39,7 +39,7 @@ from examples.study.hillclimb.agents import (
     md_search,
     md_shop,
 )
-from examples.study.hillclimb.campaign_agents import (
+from examples.hillclimb.campaign_agents import (
     campaign_fixed,
     campaign_loosen,
     campaign_retrain,
@@ -48,9 +48,9 @@ from examples.study.hillclimb.campaign_agents import (
     disk_fixed,
     new_campaign_loosen,
 )
-from examples.study.hillclimb.world import WORLDS, World
-from gepa.oa.study import Verdict
-from gepa.oa.study.monte_carlo import Rate, rate
+from examples.hillclimb.world import WORLDS, World
+from gauntlet import Verdict
+from gauntlet.monte_carlo import Rate, rate
 
 ARMS = ("markdown", "gauntlet")
 GUARDED = "R8g"

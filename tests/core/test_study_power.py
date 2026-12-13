@@ -5,11 +5,11 @@ from __future__ import annotations
 import random
 from pathlib import Path
 
-from gepa.oa.study import Arm, Claim, Ladder, Rung, RunContext, Split, Splits, Study, check_study, run_study
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.item_simulation import ItemConfig, run_once
-from gepa.oa.study.ladder_power import PowerPlan, ladder_power
-from gepa.oa.study.trend_simulation import TrendConfig, run_row
+from gauntlet import Arm, Claim, Ladder, Rung, RunContext, Split, Splits, Study, check_study, run_study
+from gauntlet.gates import Verdict
+from gauntlet.item_simulation import ItemConfig, run_once
+from gauntlet.ladder_power import PowerPlan, ladder_power
+from gauntlet.trend_simulation import TrendConfig, run_row
 
 
 def _rungs(seeds: int) -> tuple[Rung, ...]:

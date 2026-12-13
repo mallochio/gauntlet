@@ -4,8 +4,8 @@ Copy this file, import your own model, data, and trainer in place of ``lm_toy``,
 five pieces whose docstrings start with "Replace": ``build_study``, ``evaluate``, ``splits``,
 ``no_training_leak``, and ``mask_matches_arm``. Keep ``scored``, ``rung_items``, and ``main``.
 
-    uv run python -m examples.study.template --check
-    uv run python -m examples.study.template --seeds 12 --campaign runs/sft
+    uv run python -m examples.template --check
+    uv run python -m examples.template --seeds 12 --campaign runs/sft
 """
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ from typing import Any
 
 import torch
 
-from examples.study.lm_toy import DEV, HELD_OUT, PRETRAIN, TRAIN, answer_losses, encode, from_base, loss_weights, train
-from gepa.oa.study import (
+from examples.lm_toy import DEV, HELD_OUT, PRETRAIN, TRAIN, answer_losses, encode, from_base, loss_weights, train
+from gauntlet import (
     Arm,
     CheckResult,
     Claim,

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     EvaluationResult,
@@ -24,8 +24,8 @@ from gepa.oa.study import (
     open_confirm_split,
     run_study,
 )
-from gepa.oa.study.gates import EffectType
-from gepa.oa.study.simulation import effect_for_sd_ratio
+from gauntlet.gates import EffectType
+from gauntlet.simulation import effect_for_sd_ratio
 
 
 def _study() -> Study:

@@ -7,7 +7,7 @@ import pytest
 from dataclasses import replace
 from pathlib import Path
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     EvaluationResult,
@@ -21,7 +21,7 @@ from gepa.oa.study import (
     Study,
     run_study,
 )
-from gepa.oa.study.gates import (
+from gauntlet.gates import (
     EffectType,
     GateAction,
     GateConfig,
@@ -29,7 +29,7 @@ from gepa.oa.study.gates import (
     decide_gate,
     expected_effect,
 )
-from gepa.oa.study.stats import EffectEstimate
+from gauntlet.stats import EffectEstimate
 
 
 def _estimate(estimate: float, ci_low: float, ci_high: float, n_units: int = 80) -> EffectEstimate:

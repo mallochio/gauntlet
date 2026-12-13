@@ -16,7 +16,7 @@ from typing import Any
 import torch
 from torch.nn import functional
 
-from examples.study.lm_toy import PRETRAIN, TRAIN, TinyLM, answer_losses, encode, from_base
+from examples.lm_toy import PRETRAIN, TRAIN, TinyLM, answer_losses, encode, from_base
 
 GAP_LIMIT = 256
 LAST = 4 * GAP_LIMIT

@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from gepa.oa.study.gate_ledger import last_gate_payload
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.spec import Arm
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.verdict import StudyResult
+from gauntlet.gate_ledger import last_gate_payload
+from gauntlet.ledger import Ledger
+from gauntlet.spec import Arm
+from gauntlet.synthetic import Rung
+from gauntlet.verdict import StudyResult
 
 RunOne = Callable[[Arm, int], StudyResult | None]
 

@@ -1,6 +1,6 @@
 """The smallest useful Study, with a stand-in evaluator.
 
-Run ``uv run python -m examples.study.quickstart`` to see ``study.check()``, add ``--sheet`` to print
+Run ``uv run python -m examples.quickstart`` to see ``study.check()``, add ``--sheet`` to print
 the spec sheet, or add ``--run`` to run the study into ``runs/tiny-lift`` and print its summary. Replace ``score`` with your own training and
 evaluation function, then call ``run_study(build_study(), "runs/tiny-lift")``.
 """
@@ -12,7 +12,7 @@ import math
 import random
 import statistics
 
-from gepa.oa.study import Arm, Claim, RunContext, Split, Splits, Study, run_study
+from gauntlet import Arm, Claim, RunContext, Split, Splits, Study, run_study
 
 
 def build_study() -> Study:

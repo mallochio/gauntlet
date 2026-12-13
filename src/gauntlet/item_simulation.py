@@ -5,7 +5,7 @@ and runs fresh seeds on them, so the truth is the population's mean improvement,
 not the mean on the items that happened to be drawn.
 
 The item models, ``continuous`` and ``binary``, are described in
-:mod:`gepa.oa.study.item_population`. ``--baseline-accuracy`` sets how often
+:mod:`gauntlet.item_population`. ``--baseline-accuracy`` sets how often
 the baseline is right on the held-out items of the binary model; a baseline far
 from 50% makes the item differences lopsided. ``--binary-changes`` chooses how the
 treatment changes answers there: ``spread`` thins the rarer side into a small
@@ -22,9 +22,9 @@ often that the binary model cannot also gain ``smallest_effect``.
 
 Run with::
 
-    uv run python -m gepa.oa.study.item_simulation --reps 2000 --seeds 6 --items 24
-    uv run python -m gepa.oa.study.item_simulation --reps 2000 --models binary --baseline-accuracy 0.2
-    uv run python -m gepa.oa.study.item_simulation --reps 2000 --models binary --baseline-accuracy 0.2 --binary-changes whole
+    uv run python -m gauntlet.item_simulation --reps 2000 --seeds 6 --items 24
+    uv run python -m gauntlet.item_simulation --reps 2000 --models binary --baseline-accuracy 0.2
+    uv run python -m gauntlet.item_simulation --reps 2000 --models binary --baseline-accuracy 0.2 --binary-changes whole
 """
 
 from __future__ import annotations
@@ -35,12 +35,12 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.item_interval import rung_item_interval
-from gepa.oa.study.item_population import BINARY_CHANGES, MODELS, ItemTruth, SimulatedItems, binary_fits
-from gepa.oa.study.monte_carlo import BASELINE, TREATMENT, Rate, rate, run_ledger
-from gepa.oa.study.spec import Arm, Claim, Ladder, Split, Splits, Study
-from gepa.oa.study.synthetic import Rung
+from gauntlet.gates import Verdict
+from gauntlet.item_interval import rung_item_interval
+from gauntlet.item_population import BINARY_CHANGES, MODELS, ItemTruth, SimulatedItems, binary_fits
+from gauntlet.monte_carlo import BASELINE, TREATMENT, Rate, rate, run_ledger
+from gauntlet.spec import Arm, Claim, Ladder, Split, Splits, Study
+from gauntlet.synthetic import Rung
 
 
 @dataclass(frozen=True)

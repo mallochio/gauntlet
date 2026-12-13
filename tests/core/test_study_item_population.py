@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import statistics
 
-from gepa.oa.study import Arm, RunContext, Rung, Split
-from gepa.oa.study.item_population import ItemTruth, SimulatedItems
+from gauntlet import Arm, RunContext, Rung, Split
+from gauntlet.item_population import ItemTruth, SimulatedItems
 
 
 def _held_out_table(truth: ItemTruth, items: int, seeds: int) -> tuple[list[float], list[float]]:

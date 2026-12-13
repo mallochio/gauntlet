@@ -12,7 +12,7 @@ interference than five consecutive exposures, for a tiny character model learnin
 
 ## Setup
 
-- Code: `examples/study/briefs/facts.py` (the world) and `spacing.py` (the evaluator and checks). Facts come
+- Code: `examples/briefs/facts.py` (the world) and `spacing.py` (the evaluator and checks). Facts come
   from pool 1: 120 development facts, 120 held-out facts, 120 interfering facts.
 - A run trains the pretrained base for 1,025 steps on filler, showing the facts on the steps the schedule
   names, the last always at step 1,024. Then it trains on filler and the interfering facts for the rung's

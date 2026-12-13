@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from examples.study import quickstart
-from examples.study.shapes import TASK_SHAPES, build_study
-from gepa.oa.study import (
+from examples import quickstart
+from examples.shapes import TASK_SHAPES, build_study
+from gauntlet import (
     Arm,
     CheckResult,
     Claim,

@@ -1,16 +1,16 @@
 """Draft brief 2: is a fact the model first learned wrong, then corrected, forgotten more slowly than a fresh one?
 
-    uv run python -m examples.study.briefs.correction --sheet
+    uv run python -m examples.briefs.correction --sheet
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from examples.study.briefs.common import main
-from examples.study.briefs.facts import facts, forgetting, unseen
-from examples.study.template import rung_items, scored
-from gepa.oa.study import (
+from examples.briefs.common import main
+from examples.briefs.facts import facts, forgetting, unseen
+from examples.template import rung_items, scored
+from gauntlet import (
     Arm,
     Brief,
     CheckResult,

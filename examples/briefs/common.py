@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 
-from gepa.oa.study import Brief
+from gauntlet import Brief
 
 
 def main(build: Callable[..., Brief], argv: list[str] | None = None) -> int:

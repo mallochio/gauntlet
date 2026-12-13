@@ -1,15 +1,15 @@
 # DSPy studies
 
-`gepa.adapters.dspy_study` writes a Gauntlet `Study` about a DSPy program. The
+`gauntlet.dspy` writes a Gauntlet `Study` about a DSPy program. The
 program and metric stay fixed. Each arm is a DSPy optimizer, or the uncompiled
 program as a baseline. The core ladder, preflight, ledger, and check are
 unchanged. The verdict counts both seeds and the choice of evaluation items.
 
-Install DSPy separately. Importing `gepa.adapters.dspy_study` needs DSPy; `import gepa`
-does not, and GEPA's `dspy` extra installs nothing:
+Importing `gauntlet.dspy` needs DSPy; `import gauntlet` does not. The `dspy` extra
+installs it:
 
 ```bash
-pip install "dspy==3.5.0"
+pip install "gauntlet-ml[dspy]"
 ```
 
 ## The smallest study fits on one screen
@@ -22,9 +22,9 @@ uv run --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offlin
 uv run --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --campaign runs/offline
 ```
 
-`--with-editable .` imports the checkout's `gepa` rather than the released package. The file,
+`--with-editable .` imports this checkout's `gauntlet` rather than a released one. The file,
 `examples/dspy_study/offline.py`, holds the study below under its own name and is launched the
-same way as `examples/study/template.py`.
+same way as `examples/template.py`.
 
 The study itself also runs as pasted on CPU. The stub LM answers from each sentence's sentiment word, so
 replace it with `dspy.LM(...)` for a real model.
@@ -33,7 +33,7 @@ replace it with `dspy.LM(...)` for a real model.
 import dspy
 from dspy.utils.dummies import DummyLM
 
-from gepa.adapters.dspy_study import Split, Splits, Study, run_study
+from gauntlet.dspy import Split, Splits, Study, run_study
 
 
 def examples(prefix, count):
@@ -167,7 +167,7 @@ two simulated populations, not 2.5%, while the other verdict was consistent with
 tested. The warning names the verdict to doubt. `study.check()` prints the pilot's baseline share,
 so you see this before you register: choose a larger fresh held-out set then. After the run, read a bound near zero as unsettled and
 keep the claim you registered. The core guide has
-[the measured rates](https://github.com/mallochio/gepa/blob/study/docs/docs/guides/study.md#right-or-wrong-scores-and-a-baseline-far-from-50).
+[the measured rates](../../../docs/reference.md#right-or-wrong-scores-and-a-baseline-far-from-50).
 
 `study.check()` plans with the number of evaluation items. More seeds cannot make up for too few
 items, and the check says so and says how many items the claim needs. The block below is the
@@ -187,9 +187,9 @@ plan assumes; a DSPy study's default is 0.03, and a different spread changes eve
 0-or-1 metric it is at most 1 and is about 0.5 when the optimizer changes the answer on a quarter
 of the items. That count is for a true effect of exactly `smallest_effect`; a larger effect needs
 fewer items. The
-[guide](https://github.com/mallochio/gepa/blob/study/docs/docs/guides/study.md#what-the-intervals-cover)
+[guide](../../../docs/reference.md#what-the-intervals-cover)
 gives the formula and the
-[error-rate page](https://github.com/mallochio/gepa/blob/study/examples/study/ERROR_RATES.md#what-the-error-rates-are-and-where-they-come-from)
+[error-rate page](../../../examples/ERROR_RATES.md#what-the-error-rates-are-and-where-they-come-from)
 the measured error rates.
 
 Two more things narrow the seed part of the interval and are worth stating next to a result. At

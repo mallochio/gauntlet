@@ -5,8 +5,8 @@ from __future__ import annotations
 import random
 from pathlib import Path
 
-from gepa.oa.study import Arm, Claim, Ledger, RunContext, Split, Splits, Study, Verdict, run_study
-from gepa.oa.study.preflight.core import HELD_OUT_CHECK, held_out_used_once
+from gauntlet import Arm, Claim, Ledger, RunContext, Split, Splits, Study, Verdict, run_study
+from gauntlet.preflight.core import HELD_OUT_CHECK, held_out_used_once
 
 HELD_ROWS = tuple({"id": f"r{index}", "group": f"g{index % 4}", "text": f"second {index}"} for index in range(120, 240))
 DEV_ROWS = tuple({"id": f"d{index}", "group": f"dg{index % 4}", "text": f"dev {index}"} for index in range(120))

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     EvaluationResult,
@@ -22,10 +22,10 @@ from gepa.oa.study import (
     Verdict,
     run_study,
 )
-from gepa.oa.study.item_interval import seed_item_interval
-from gepa.oa.study.item_simulation import ItemConfig, format_table, run_row
-from gepa.oa.study.t_test import mean_t_test
-from gepa.oa.study.tdist import t_quantile
+from gauntlet.item_interval import seed_item_interval
+from gauntlet.item_simulation import ItemConfig, format_table, run_row
+from gauntlet.t_test import mean_t_test
+from gauntlet.tdist import t_quantile
 
 _ITEM_GAIN = (1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0)
 

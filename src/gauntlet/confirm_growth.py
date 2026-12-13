@@ -11,26 +11,26 @@ difference between the two splits as growth.
 
 A claim declared with ``Claim(covers="seeds_and_items")`` is decided by the
 interval that also counts the choice of evaluation items; see
-:mod:`gepa.oa.study.item_interval`.
+:mod:`gauntlet.item_interval`.
 
 A CONFIRMED or REFUTED verdict also needs the per-seed differences not to be
-skewed against it; see :mod:`gepa.oa.study.skew`.
+skewed against it; see :mod:`gauntlet.skew`.
 """
 
 from __future__ import annotations
 
-from gepa.oa.study.estimates import EffectEstimate
-from gepa.oa.study.gate_ledger import _append_gate, trend_points
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.item_interval import SEEDS_AND_ITEMS, rung_item_interval
-from gepa.oa.study.item_scores import ITEM_SCORES_MISSING, unmatched_reason
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.skew import observed_skew
-from gepa.oa.study.spec import Study
-from gepa.oa.study.stats import fits, power_needs, seeds_for_power
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.trend import fit_trend
-from gepa.oa.study.verdict import StudyResult, _record_verdict
+from gauntlet.estimates import EffectEstimate
+from gauntlet.gate_ledger import _append_gate, trend_points
+from gauntlet.gates import Verdict
+from gauntlet.item_interval import SEEDS_AND_ITEMS, rung_item_interval
+from gauntlet.item_scores import ITEM_SCORES_MISSING, unmatched_reason
+from gauntlet.ledger import Ledger
+from gauntlet.skew import observed_skew
+from gauntlet.spec import Study
+from gauntlet.stats import fits, power_needs, seeds_for_power
+from gauntlet.synthetic import Rung
+from gauntlet.trend import fit_trend
+from gauntlet.verdict import StudyResult, _record_verdict
 
 _TERMINAL_ACTIONS = {
     Verdict.CONFIRMED: "confirm",

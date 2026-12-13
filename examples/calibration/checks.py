@@ -8,11 +8,11 @@ from typing import Any
 import torch
 from torch import nn
 
-from examples.study.calibration.data import Dataset
-from examples.study.calibration.metrics import brier_score
-from examples.study.calibration.model import build_model
-from examples.study.calibration.train import _loss_parts
-from gepa.oa.study.preflight import CheckResult, HookAdapter, PreflightCheck
+from examples.calibration.data import Dataset
+from examples.calibration.metrics import brier_score
+from examples.calibration.model import build_model
+from examples.calibration.train import _loss_parts
+from gauntlet.preflight import CheckResult, HookAdapter, PreflightCheck
 
 INITIAL_LOSS_TOLERANCE = 0.2
 PROBE_STEPS = 3

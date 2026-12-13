@@ -8,8 +8,8 @@ import statistics
 
 import pytest
 
-from gepa.oa.study.gates import EffectType
-from gepa.oa.study.synthetic import (
+from gauntlet.gates import EffectType
+from gauntlet.synthetic import (
     Rung,
     SyntheticEffect,
     SyntheticEvaluator,

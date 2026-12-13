@@ -6,11 +6,11 @@
   spec and example files are identical in both). Spec hash:
   `26cf8de5e27dcebc2d34312dd996d3d9dd1bf5ba0b5d7e6475099487e28b9160`.
 - Ablations and comparison-bench commit: `87f2074` (the rebased form of `198f148`).
-- Main run: `python -m examples.study.calibration.study --run-dir examples/study/calibration/runs/main`, at `d421d6b`.
+- Main run: `python -m examples.calibration.study --run-dir examples/calibration/runs/main`, at `d421d6b`.
 - Final-head replication: commit `6babb5c`, run directory `runs/final`, 2 minutes 45 seconds, 20 runs, same
   verdict and identical per-seed metrics.
-- Ablations: `python -m examples.study.calibration.ablate`.
-- Comparison: `python -m examples.study.calibration.compare.mutations`.
+- Ablations: `python -m examples.calibration.ablate`.
+- Comparison: `python -m examples.calibration.compare.mutations`.
 
 The five files that compute the data, model, loss, metric, and checks were hashed in the spec. The
 ledger records one registration, 26 preflight records, 20 training runs, one gate, and one verdict.
@@ -58,7 +58,7 @@ the difference cannot be attributed. The registered study is the record.
 
 ## Prose versus Gauntlet
 
-The committed protocol is `examples/study/calibration/compare/PROTOCOL.md`. Six mistakes were
+The committed protocol is `examples/calibration/compare/PROTOCOL.md`. Six mistakes were
 planted under both conditions; code-level mistakes in the prose condition ran one training step
 because the question is whether the workflow stops, not what number it reports.
 
@@ -90,7 +90,7 @@ opening, and the verdict rules, which `study.check()` prints.
   probabilities. This catches a loss bug that the metric check cannot see.
 - `study.check()` prints the seed range per rung and flags a rung that declares more examples than
   its split contains.
-- `paired_t_test` is exported from `gepa.oa.study`.
+- `paired_t_test` is exported from `gauntlet`.
 
 ## Rebase and final-head replication
 

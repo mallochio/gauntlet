@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from gepa.oa.study.gate_ledger import charged_for_rung
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.preflight import CheckResult, PreflightCheck
-from gepa.oa.study.preflight_run import hashes_a_file, run_check
-from gepa.oa.study.spec import Arm, Study
-from gepa.oa.study.stats import fits, power_needs, seeds_for_power
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.verdict import StudyResult, _record_verdict
+from gauntlet.gate_ledger import charged_for_rung
+from gauntlet.gates import Verdict
+from gauntlet.ledger import Ledger
+from gauntlet.preflight import CheckResult, PreflightCheck
+from gauntlet.preflight_run import hashes_a_file, run_check
+from gauntlet.spec import Arm, Study
+from gauntlet.stats import fits, power_needs, seeds_for_power
+from gauntlet.synthetic import Rung
+from gauntlet.verdict import StudyResult, _record_verdict
 
 
 def _preflight_records(ledger: Ledger) -> dict[str, dict[str, Any]]:

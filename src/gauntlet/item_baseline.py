@@ -8,7 +8,7 @@ when the treatment does nothing, many items gain a little and a few lose a
 lot. The interval is then too narrow on the side that confirms. A baseline
 that is right on most items is the mirror image and refutes too often.
 
-Measured through the real runner with ``gepa.oa.study.item_simulation``
+Measured through the real runner with ``gauntlet.item_simulation``
 (a treatment that does nothing on the held-out items; 4,000 studies per cell
 at 6 seeds x 24 items, 2,000 at 10 x 100 and 10 x 400, 6,000 in the last
 cell), false CONFIRMED was:
@@ -41,10 +41,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from gepa.oa.study.item_scores import mismatch
+from gauntlet.item_scores import mismatch
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import Study
+    from gauntlet.spec import Study
 
 LOW_SHARE = 0.35
 HIGH_SHARE = 0.65

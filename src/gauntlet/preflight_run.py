@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from gepa.oa.study.entities import Arm, RunContext, _StudyCheckContext
-from gepa.oa.study.preflight import CheckResult, FingerprintedCheck, PreflightCheck
-from gepa.oa.study.preflight.core import _study_check
-from gepa.oa.study.search import Search
-from gepa.oa.study.synthetic import Rung
+from gauntlet.entities import Arm, RunContext, _StudyCheckContext
+from gauntlet.preflight import CheckResult, FingerprintedCheck, PreflightCheck
+from gauntlet.preflight.core import _study_check
+from gauntlet.search import Search
+from gauntlet.synthetic import Rung
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import Study
+    from gauntlet.spec import Study
 
 
 def run_check(study: Study, rung: Rung, arm: Arm, check: PreflightCheck) -> CheckResult:

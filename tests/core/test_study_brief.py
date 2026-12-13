@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Brief,
     BriefHoldError,
@@ -24,7 +24,7 @@ from gepa.oa.study import (
     run_study,
     serve_referee,
 )
-from gepa.oa.study.ledger import Ledger
+from gauntlet.ledger import Ledger
 
 DEV = tuple(f"d{index}" for index in range(120))
 HELD_OUT = tuple(f"h{index}" for index in range(120))

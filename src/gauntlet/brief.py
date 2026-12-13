@@ -29,7 +29,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from gepa.oa.study.brief_rules import (
+from gauntlet.brief_rules import (
     approval_of,
     core_of,
     ends,
@@ -38,10 +38,10 @@ from gepa.oa.study.brief_rules import (
     sha,
     variant_ledger,
 )
-from gepa.oa.study.brief_sheet import render_brief
-from gepa.oa.study.campaign import Campaign
-from gepa.oa.study.fingerprint import stable_value
-from gepa.oa.study.verdict import BriefHoldError
+from gauntlet.brief_sheet import render_brief
+from gauntlet.campaign import Campaign
+from gauntlet.fingerprint import stable_value
+from gauntlet.verdict import BriefHoldError
 
 __all__ = ["Brief", "BriefHoldError", "Variant"]
 
@@ -91,7 +91,7 @@ class Brief:
     def __post_init__(self) -> None:
         """Reject a brief whose own first idea breaks its fixed settings, or an impossible budget or breadth."""
         if hasattr(self.study, "core"):
-            raise TypeError("a Brief takes a core gepa.oa.study.Study; DSPy studies are not supported yet")
+            raise TypeError("a Brief takes a core gauntlet.Study; DSPy studies are not supported yet")
         if self.breadth < 1:
             raise ValueError(f"breadth must be at least 1, got {self.breadth}")
         if self.budget is not None and self.budget <= 0:

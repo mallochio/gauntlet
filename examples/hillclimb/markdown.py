@@ -6,8 +6,8 @@ import statistics
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from examples.study.hillclimb.world import ALPHA, DEV, HELD_OUT, SEEDS, SMALLEST_EFFECT, World
-from gepa.oa.study import Verdict, paired_t_test
+from examples.hillclimb.world import ALPHA, DEV, HELD_OUT, SEEDS, SMALLEST_EFFECT, World
+from gauntlet import Verdict, paired_t_test
 
 
 @dataclass(frozen=True)

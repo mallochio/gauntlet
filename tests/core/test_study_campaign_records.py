@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     Ledger,
@@ -24,9 +24,9 @@ from gepa.oa.study import (
     register_study,
     run_study,
 )
-from gepa.oa.study.campaign import Campaign
-from gepa.oa.study.ledger import LedgerIntegrityError
-from gepa.oa.study.runner import run_on_ledger
+from gauntlet.campaign import Campaign
+from gauntlet.ledger import LedgerIntegrityError
+from gauntlet.runner import run_on_ledger
 
 DEV = tuple(f"d{index}" for index in range(120))
 HELD_OUT = tuple(f"h{index}" for index in range(120))
@@ -276,7 +276,7 @@ def test_a_second_process_on_a_run_directory_is_refused_at_once(tmp_path: Path, 
 def test_a_study_that_fails_its_spec_check_before_opening_leaves_no_claim(tmp_path: Path) -> None:
     study = _study(_honest)
     changed = (None, "spec hash changed after registration")
-    with patch("gepa.oa.study.runner.spec_change", return_value=changed):
+    with patch("gauntlet.runner.spec_change", return_value=changed):
         first = run_study(study, campaign=tmp_path)
     assert first.verdict is Verdict.INADMISSIBLE
     assert Ledger.open(tmp_path / "campaign.jsonl").events("opening_started") == []

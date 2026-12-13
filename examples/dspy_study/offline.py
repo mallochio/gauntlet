@@ -16,7 +16,7 @@ from pathlib import Path
 import dspy
 from dspy.utils.dummies import DummyLM
 
-from gepa.adapters.dspy_study import Split, Splits, Study, run_study
+from gauntlet.dspy import Split, Splits, Study, run_study
 
 
 def examples(prefix: str, count: int) -> list[dspy.Example]:

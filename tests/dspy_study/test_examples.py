@@ -13,7 +13,7 @@ if importlib.util.find_spec("dspy") is not None:
 
     from examples.dspy_study import offline
     from examples.dspy_study.sentiment import study as sst2
-    from gepa.oa.study import Verdict
+    from gauntlet import Verdict
 
 if importlib.util.find_spec("dspy") is None:
     pytest.skip("DSPy is not installed", allow_module_level=True)

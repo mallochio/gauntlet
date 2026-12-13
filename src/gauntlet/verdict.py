@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from gepa.oa.study.deciding import decide
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.report import format_summary
-from gepa.oa.study.spec import Study
+from gauntlet.deciding import decide
+from gauntlet.gates import Verdict
+from gauntlet.ledger import Ledger
+from gauntlet.report import format_summary
+from gauntlet.spec import Study
 
 
 class SpecChangedError(ValueError):

@@ -117,13 +117,13 @@ have no verdict and do not adjust the main alpha.
 | Temperature scaling on CE | A cheaper post-hoc fix for the same calibration problem; if it matches Brier, the auxiliary loss is not special | CE+T close to CE+Brier means the claim is about calibration, not about Brier |
 | Label smoothing 0.05 on CE | A different regularizer that also softens predictions; if it matches, the effect is not specific to the Brier term | LS close to Brier weakens the causal attribution |
 
-The ablation run is `python -m examples.study.calibration.ablate`. It writes
+The ablation run is `python -m examples.calibration.ablate`. It writes
 `runs/ablations.json` and prints per-arm ECE, the paired ECE difference from CE,
 the fitted temperature, and the ECE after temperature scaling.
 
 ## Judging the prose comparison
 
 The protocol for comparing this Study with a prose plan is in
-`examples/study/calibration/compare/PROTOCOL.md`. It fixes the six planted mistakes,
+`examples/calibration/compare/PROTOCOL.md`. It fixes the six planted mistakes,
 the detection points, the compute accounting, the verdict-stability check, and the
 readability measures before either spec is run.

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from gepa.oa.study import Arm, Claim, Split, Splits, Study, run_study
+from gauntlet import Arm, Claim, Split, Splits, Study, run_study
 
 TASK_SHAPES = ("eval_only", "classifier", "lm", "finetune")
 

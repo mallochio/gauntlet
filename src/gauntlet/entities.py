@@ -8,11 +8,11 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
-from gepa.oa.study.fingerprint import canonical_json, stable_value
-from gepa.oa.study.synthetic import Rung
+from gauntlet.fingerprint import canonical_json, stable_value
+from gauntlet.synthetic import Rung
 
 if TYPE_CHECKING:
-    from gepa.oa.study.referee import Referee
+    from gauntlet.referee import Referee
 
 
 @dataclass(frozen=True)

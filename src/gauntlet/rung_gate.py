@@ -6,17 +6,17 @@ import statistics
 from dataclasses import replace
 from typing import Sequence
 
-from gepa.oa.study.confirm_growth import _confirm_result
-from gepa.oa.study.estimates import EffectEstimate
-from gepa.oa.study.gate_ledger import _append_gate, trend_points
-from gepa.oa.study.gates import EffectType, GateConfig, GateDecision, Verdict, decide_gate
-from gepa.oa.study.item_interval import SEEDS_AND_ITEMS, rung_item_interval
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.pairs import by_arm, counted_metrics, counted_payloads, pair_seeds
-from gepa.oa.study.spec import Study
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.t_test import paired_t_test
-from gepa.oa.study.verdict import StudyResult, _record_verdict
+from gauntlet.confirm_growth import _confirm_result
+from gauntlet.estimates import EffectEstimate
+from gauntlet.gate_ledger import _append_gate, trend_points
+from gauntlet.gates import EffectType, GateConfig, GateDecision, Verdict, decide_gate
+from gauntlet.item_interval import SEEDS_AND_ITEMS, rung_item_interval
+from gauntlet.ledger import Ledger
+from gauntlet.pairs import by_arm, counted_metrics, counted_payloads, pair_seeds
+from gauntlet.spec import Study
+from gauntlet.synthetic import Rung
+from gauntlet.t_test import paired_t_test
+from gauntlet.verdict import StudyResult, _record_verdict
 
 
 def guard_violations(study: Study, ledger: Ledger, rung: Rung) -> tuple[str, ...]:

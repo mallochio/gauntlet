@@ -8,7 +8,7 @@ import statistics
 
 import pytest
 
-from gepa.oa.study.stats import (
+from gauntlet.stats import (
     cluster_bootstrap,
     paired_bootstrap,
     power_of_test,

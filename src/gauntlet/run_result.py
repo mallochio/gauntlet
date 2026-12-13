@@ -15,11 +15,11 @@ from decimal import Decimal
 from enum import Enum
 from typing import TYPE_CHECKING, Any, cast
 
-from gepa.oa.study.entities import EvaluationResult
-from gepa.oa.study.item_scores import SCORE_LIMIT, run_problem
+from gauntlet.entities import EvaluationResult
+from gauntlet.item_scores import SCORE_LIMIT, run_problem
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import Study
+    from gauntlet.spec import Study
 
 INFO_TEXT_LIMIT = 100_000
 REASON_TEXT_LIMIT = 200

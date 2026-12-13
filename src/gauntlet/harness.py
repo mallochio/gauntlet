@@ -18,10 +18,10 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from gepa.oa.study.preflight._types import CheckResult, FingerprintedCheck, PreflightCheck
-from gepa.oa.study.preflight.core import file_sha256
+from gauntlet.preflight._types import CheckResult, FingerprintedCheck, PreflightCheck
+from gauntlet.preflight.core import file_sha256
 
-_GAUNTLET = Path(__file__).resolve().parents[2]
+_GAUNTLET = Path(__file__).resolve().parent
 _PACKAGE_DIRS = {"site-packages", "dist-packages"}
 _INSTALLED = tuple(
     Path(path).resolve()

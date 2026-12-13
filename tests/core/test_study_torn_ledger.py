@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from gepa.oa.study import Arm, Claim, Ledger, RunContext, Split, Splits, Study, Verdict, run_study
+from gauntlet import Arm, Claim, Ledger, RunContext, Split, Splits, Study, Verdict, run_study
 
 DEV = tuple(f"d{index}" for index in range(120))
 HELD_OUT = tuple(f"h{index}" for index in range(120))

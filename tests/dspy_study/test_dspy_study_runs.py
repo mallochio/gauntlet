@@ -15,8 +15,8 @@ if importlib.util.find_spec("dspy") is not None:
     import dspy
     from dspy.utils.dummies import DummyLM
 
-    from gepa.adapters.dspy_study import Split, Splits, Study, run_study
-    from gepa.oa.study import Ledger, Verdict
+    from gauntlet.dspy import Split, Splits, Study, run_study
+    from gauntlet import Ledger, Verdict
 
 if importlib.util.find_spec("dspy") is None:
     pytest.skip("DSPy is not installed", allow_module_level=True)
@@ -184,8 +184,8 @@ def test_run_study_forwards_campaign_to_the_specs_directory(tmp_path: Path) -> N
 
 
 def test_the_first_readme_example_runs_as_pasted(tmp_path: Path) -> None:
-    source = Path(__file__).resolve().parents[3] / "src"
-    first = re.search(r"```python\n(.*?)```", (source / "gepa/adapters/dspy_study/README.md").read_text("utf-8"), re.S)
+    source = Path(__file__).resolve().parents[2] / "src"
+    first = re.search(r"```python\n(.*?)```", (source / "gauntlet/dspy/README.md").read_text("utf-8"), re.S)
     assert first is not None
     completed = subprocess.run(
         [sys.executable, "-c", first.group(1)],

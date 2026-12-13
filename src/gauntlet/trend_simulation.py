@@ -13,7 +13,7 @@ only, to show that a split difference cannot pass as growth.
 
 Run with::
 
-    uv run python -m gepa.oa.study.trend_simulation --reps 2000
+    uv run python -m gauntlet.trend_simulation --reps 2000
 """
 
 from __future__ import annotations
@@ -24,10 +24,10 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.monte_carlo import Rate, SimulatedSeeds, rate, run_many, seeded_rungs, simulated_study, verdict_rate
-from gepa.oa.study.spec import Claim, Ladder
-from gepa.oa.study.synthetic import Rung
+from gauntlet.gates import Verdict
+from gauntlet.monte_carlo import Rate, SimulatedSeeds, rate, run_many, seeded_rungs, simulated_study, verdict_rate
+from gauntlet.spec import Claim, Ladder
+from gauntlet.synthetic import Rung
 
 DEFAULT_REPS = 2000
 DEFAULT_SEEDS = 10

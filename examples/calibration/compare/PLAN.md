@@ -80,8 +80,8 @@ reuse a ledger after a failed check.
 ## Procedure
 
 ```bash
-python -m examples.study.calibration.compare.prose_run --out runs/prose/results.json
-python -m examples.study.calibration.compare.decide --results runs/prose/results.json
+python -m examples.calibration.compare.prose_run --out runs/prose/results.json
+python -m examples.calibration.compare.decide --results runs/prose/results.json
 ```
 
 `prose_run.py` trains every arm, rung, and seed and writes the metrics.

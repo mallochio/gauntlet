@@ -11,12 +11,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from gepa.oa.study.checks import _previous_run, crash_verdict
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.run_result import normalized, result_problem, shown, storable_info
-from gepa.oa.study.spec import Arm, RunContext, RunExcludedError, Study, as_evaluation_result
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.verdict import StudyResult
+from gauntlet.checks import _previous_run, crash_verdict
+from gauntlet.ledger import Ledger
+from gauntlet.run_result import normalized, result_problem, shown, storable_info
+from gauntlet.spec import Arm, RunContext, RunExcludedError, Study, as_evaluation_result
+from gauntlet.synthetic import Rung
+from gauntlet.verdict import StudyResult
 
 HELD_OUT_OPEN = " At rung confirm the held-out data is now open, so this study's one look is used."
 

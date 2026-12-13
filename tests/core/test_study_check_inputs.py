@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     CheckResult,
     Claim,
@@ -29,8 +29,8 @@ from gepa.oa.study import (
     run_study,
     screen,
 )
-from gepa.oa.study.harness import harness_modules
-from gepa.oa.study.preflight import HookAdapter, _types
+from gauntlet.harness import harness_modules
+from gauntlet.preflight import HookAdapter, _types
 
 LIMIT = 1
 

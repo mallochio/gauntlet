@@ -2,31 +2,9 @@ name: Lint Policy
 
 on:
   push:
-    branches: [study]
-    paths:
-      - "src/gepa/oa/study/**"
-      - "src/gepa/adapters/dspy_study/**"
-      - "tests/oa/study/**"
-      - "tests/adapters/dspy_study/**"
-      - "examples/study/**"
-      - "examples/dspy_study/**"
-      - ".lintpolicy.toml"
-      - ".lintpolicy-baseline.json"
-      - ".pre-commit-config.yaml"
-      - ".github/workflows/lint-policy.yml"
+    branches: [main]
   pull_request:
-    branches: [study]
-    paths:
-      - "src/gepa/oa/study/**"
-      - "src/gepa/adapters/dspy_study/**"
-      - "tests/oa/study/**"
-      - "tests/adapters/dspy_study/**"
-      - "examples/study/**"
-      - "examples/dspy_study/**"
-      - ".lintpolicy.toml"
-      - ".lintpolicy-baseline.json"
-      - ".pre-commit-config.yaml"
-      - ".github/workflows/lint-policy.yml"
+    branches: [main]
   workflow_dispatch:
 
 permissions:

@@ -59,7 +59,7 @@ in `results/` and `RESULTS.md`.
 ## Run it with a free local model
 
 The default model is Qwen2.5-0.5B-Instruct on CPU. Set up a separate environment
-so the optional torch and transformers packages stay out of GEPA's own install:
+so the optional torch and transformers packages stay out of Gauntlet's own install:
 
 ```bash
 uv venv .venv-dspy-study --python 3.11

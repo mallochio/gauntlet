@@ -10,9 +10,9 @@ from typing import Any
 
 import torch
 
-from examples.study.calibration.data import Dataset, Item, get_data
-from examples.study.calibration.metrics import evaluate
-from examples.study.calibration.train import predict, train_model
+from examples.calibration.data import Dataset, Item, get_data
+from examples.calibration.metrics import evaluate
+from examples.calibration.train import predict, train_model
 
 SEEDS = tuple(range(1000, 1010))
 ARMS: dict[str, dict[str, Any]] = {

@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TypeVar
 
-from gepa.oa.study.ledger import Ledger
+from gauntlet.ledger import Ledger
 
 T = TypeVar("T")
 

@@ -10,11 +10,11 @@ from types import FunctionType
 from typing import TYPE_CHECKING, Any, cast
 from weakref import WeakSet
 
-from gepa.oa.study.fingerprint import canonical_json
-from gepa.oa.study.preflight._types import CheckResult, FingerprintedCheck, PreflightCheck
+from gauntlet.fingerprint import canonical_json
+from gauntlet.preflight._types import CheckResult, FingerprintedCheck, PreflightCheck
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import RunContext, Split, Study
+    from gauntlet.spec import RunContext, Split, Study
 
 HELD_OUT_CHECK = "core: held-out split used once"
 _HELD_OUT_CHECKS: WeakSet[Callable[[Any, RunContext], CheckResult]] = WeakSet()

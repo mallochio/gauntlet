@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     EvaluationResult,
@@ -17,8 +17,8 @@ from gepa.oa.study import (
     SyntheticArmEvaluator,
     split_disjointness_check,
 )
-from gepa.oa.study.gates import EffectType
-from gepa.oa.study.simulation import default_ladder, effect_for_sd_ratio
+from gauntlet.gates import EffectType
+from gauntlet.simulation import default_ladder, effect_for_sd_ratio
 
 
 def make_effect():

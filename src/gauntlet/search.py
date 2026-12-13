@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from gepa.oa.study.fingerprint import stable_value
+from gauntlet.fingerprint import stable_value
 
 
 @dataclass(frozen=True)

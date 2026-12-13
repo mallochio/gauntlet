@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterator
 from types import BuiltinFunctionType, CodeType, FunctionType, ModuleType
 from typing import Any
 
-from gepa.oa.study.fingerprint import callable_fingerprint, stable_value
+from gauntlet.fingerprint import callable_fingerprint, stable_value
 
 PLAIN = "numbers, strings, bytes, None, and lists, tuples, dicts, or sets of them"
 _SCALARS = (bool, int, float, str, type(None))

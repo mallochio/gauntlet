@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from _confirm_helpers import GuardDropEvaluator, InterruptingEvaluator, make_effect, make_study
 
-from gepa.oa.study import Ledger, SpecChangedError, Study, StudyResult, Verdict, open_confirm_split, run_study
+from gauntlet import Ledger, SpecChangedError, Study, StudyResult, Verdict, open_confirm_split, run_study
 
 
 def _other_claim(study: Study) -> Study:

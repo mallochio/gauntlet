@@ -95,7 +95,7 @@ Caught shares are reported over the replicates with a violation.
 ## Size
 
 1,000 replicates per agent, arm, and world, except R8g, which writes ledgers to disk and runs 200
-replicates per world. The command is `uv run python -m examples.study.hillclimb.run`; `--reps` and
+replicates per world. The command is `uv run python -m examples.hillclimb.run`; `--reps` and
 `--guard-reps` change the counts.
 
 ## What counts against Gauntlet

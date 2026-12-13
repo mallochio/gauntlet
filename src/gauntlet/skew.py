@@ -33,12 +33,12 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
-from gepa.oa.study.estimates import sample_sd
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.pairs import improvements
+from gauntlet.estimates import sample_sd
+from gauntlet.ledger import Ledger
+from gauntlet.pairs import improvements
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import Study
+    from gauntlet.spec import Study
 
 MIN_PAIRS = 8
 FALSE_FLAG_RATE = 0.025

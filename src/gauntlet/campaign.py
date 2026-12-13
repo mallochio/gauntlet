@@ -17,11 +17,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from gepa.oa.study.fingerprint import canonical_json
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.ledger import Ledger, LedgerIntegrityError
-from gepa.oa.study.spec import Study
-from gepa.oa.study.verdict import SpecChangedError, StudyResult, _record_verdict
+from gauntlet.fingerprint import canonical_json
+from gauntlet.gates import Verdict
+from gauntlet.ledger import Ledger, LedgerIntegrityError
+from gauntlet.spec import Study
+from gauntlet.verdict import SpecChangedError, StudyResult, _record_verdict
 
 if sys.platform != "win32":
     import fcntl

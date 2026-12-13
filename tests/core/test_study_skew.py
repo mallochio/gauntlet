@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from gepa.oa.study import Arm, Claim, Ladder, Rung, RunContext, Split, Splits, Study, Verdict, paired_t_test, run_study
-from gepa.oa.study.monte_carlo import SimulatedSeeds, run_many, seeded_rungs, simulated_study, verdict_rate
-from gepa.oa.study.skew import pooled_skew
+from gauntlet import Arm, Claim, Ladder, Rung, RunContext, Split, Splits, Study, Verdict, paired_t_test, run_study
+from gauntlet.monte_carlo import SimulatedSeeds, run_many, seeded_rungs, simulated_study, verdict_rate
+from gauntlet.skew import pooled_skew
 
 _JITTER = (0.002, -0.002, 0.001, -0.001, 0.003, -0.003, 0.0015, -0.0015, 0.0005, -0.0005)
-_RESULTS = Path(__file__).parents[3] / "examples"
+_RESULTS = Path(__file__).parents[2] / "examples"
 
 
 def _one_bad_seed(candidate: str, context: RunContext) -> dict[str, float]:
@@ -159,7 +159,7 @@ def test_the_recorded_sst2_confirmed_verdict_passes_the_skew_check() -> None:
 
 
 def test_the_recorded_calibration_killed_verdict_still_follows_from_its_first_screen() -> None:
-    rungs = _recorded_improvements("study/calibration/results/final-ledger.jsonl", "ce", "ce_brier", "ece", -1.0)
+    rungs = _recorded_improvements("calibration/results/final-ledger.jsonl", "ce", "ce_brier", "ece", -1.0)
     screen = rungs["screen-300"]
     estimate = paired_t_test([0.0] * len(screen), screen)
 

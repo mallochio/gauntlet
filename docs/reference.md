@@ -1,7 +1,7 @@
 # Write a Study
 
 !!! warning "Experimental"
-    `gepa.oa.study` is a research prototype. Its API may change without a deprecation period, and a
+    `gauntlet` is a research prototype. Its API may change without a deprecation period, and a
     verdict is a decision under the assumptions you declare, not proof of a scientific claim.
 
 A Study is an executable research spec. It names two arms, the claim they test, the data that may
@@ -9,13 +9,13 @@ score them, the checks that must pass, and a ladder of increasingly expensive ru
 the ladder, stops early when the claim is hopeless or the budget cannot answer it, and makes the
 claim once on a held-out split that is opened once.
 
-Start with the [Gauntlet guide](https://github.com/mallochio/gepa/blob/study/examples/study/README.md) if you have not written
+Start with the [Gauntlet guide](../examples/README.md) if you have not written
 a Study before. This page is the reference for every field and message.
 
 ## The shape of a Study
 
 ```python
-from gepa.oa.study import Arm, Claim, RunContext, Split, Splits, Study
+from gauntlet import Arm, Claim, RunContext, Split, Splits, Study
 
 def train_and_score(candidate: dict[str, float], context: RunContext) -> dict[str, float]:
     del context
@@ -156,7 +156,7 @@ The ladder is the compute plan.
 The default ladder is:
 
 ```python
-from gepa.oa.study import Ladder, Rung
+from gauntlet import Ladder, Rung
 
 print(Ladder(
     rungs=(
@@ -168,7 +168,7 @@ print(Ladder(
 ```
 
 It costs 7 units if it runs to the end, and 1 if the first screen kills. It is a screen. See
-[the error-rate page](https://github.com/mallochio/gepa/blob/study/examples/study/ERROR_RATES.md#the-default-666-ladder-is-a-screen-not-a-confirmatory-design)
+[the error-rate page](../examples/ERROR_RATES.md#the-default-666-ladder-is-a-screen-not-a-confirmatory-design)
 for the power numbers.
 
 For a growing claim, the growth slope is fitted on the development rungs only, that is every rung
@@ -186,7 +186,7 @@ All rungs in a confirm-mode ladder must declare the same `seeds`. A rung may dec
 `ladder()` builds the same `Ladder` from named rungs, with the seed and item counts said once:
 
 ```python
-from gepa.oa.study import confirm, ladder, scale, screen
+from gauntlet import confirm, ladder, scale, screen
 
 ladder(screen(1.0), scale(2.0), confirm(4.0), seeds=6, items=120)
 ```
@@ -382,7 +382,7 @@ directories, and one process per run directory outside a campaign.
 rung. Use it to freeze a spec before a long run, or to share the hash with a collaborator.
 
 ```python
-from gepa.oa.study import register_study
+from gauntlet import register_study
 
 print(register_study(study, "runs/my-study-registration"))
 ```
@@ -520,7 +520,7 @@ other. That is all it guarantees. In one sample a term can still fall below the 
 floor is not a guaranteed lower bound. Taking a maximum also biases the variance upward, so the
 interval can be wider than it needs to be. Satterthwaite's degrees of freedom are an approximation,
 not a proof of coverage; the coverage on
-[the error-rate page](https://github.com/mallochio/gepa/blob/study/examples/study/ERROR_RATES.md#what-the-error-rates-are-and-where-they-come-from)
+[the error-rate page](../examples/ERROR_RATES.md#what-the-error-rates-are-and-where-they-come-from)
 is measured by simulation. The [known limits](#known-limits) list where that model may not hold.
 
 The interval is computed on the improvements scaled to
@@ -578,7 +578,7 @@ Three more things change with `covers="seeds_and_items"`:
 
 The item count in that advice is for a true effect of exactly `smallest_effect`. A larger effect
 needs fewer items; the measured rates are in
-[the error-rate page](https://github.com/mallochio/gepa/blob/study/examples/study/ERROR_RATES.md#a-claim-about-new-items-the-seed-and-item-interval-holds-25-the-seed-only-one-does-not).
+[the error-rate page](../examples/ERROR_RATES.md#a-claim-about-new-items-the-seed-and-item-interval-holds-25-the-seed-only-one-does-not).
 
 #### Right-or-wrong scores and a baseline far from 50%
 
@@ -620,7 +620,7 @@ Read it three ways.
   3.6% false `REFUTED` at 90%.
 
 This table was rerun on 2026-12-13 with the current interval; the
-[error-rate page](https://github.com/mallochio/gepa/blob/study/examples/study/ERROR_RATES.md#right-or-wrong-scores-the-item-rule-holds-25-near-a-50-baseline-and-exceeds-it-far-from-50)
+[error-rate page](../examples/ERROR_RATES.md#right-or-wrong-scores-the-item-rule-holds-25-near-a-50-baseline-and-exceeds-it-far-from-50)
 has a dated note on what changed.
 
 The rule is unchanged. Three corrections to the interval, tested on the same simulated studies,
@@ -684,7 +684,7 @@ intervals:
 
 The excess is one-sided: in both populations the other verdict was consistent with 2.5% or below
 it in every cell tested. The
-[error-rate page](https://github.com/mallochio/gepa/blob/study/examples/study/ERROR_RATES.md#the-excess-is-one-sided-and-its-size-depends-on-how-the-treatment-changes-answers)
+[error-rate page](../examples/ERROR_RATES.md#the-excess-is-one-sided-and-its-size-depends-on-how-the-treatment-changes-answers)
 has more baselines, the power in each population, and the commands.
 
 **What to do with a baseline far from 50%.** If your baseline is right on most items, say 90%,
@@ -699,7 +699,7 @@ the claim really is about the items you ran; switching to it after the held-out 
 chooses the claim after seeing the result. Reproduce a cell with:
 
 ```bash
-uv run python -m gepa.oa.study.item_simulation --reps 2000 --seeds 10 --items 100 --models binary --baseline-accuracy 0.9 --binary-changes whole
+uv run python -m gauntlet.item_simulation --reps 2000 --seeds 10 --items 100 --models binary --baseline-accuracy 0.9 --binary-changes whole
 ```
 
 ### Skewed differences
@@ -734,7 +734,7 @@ beyond its limit toward benefit. With `skew_check="warn"`, the t-test verdict st
 summary carries the warning. The check needs at least eight seed pairs whose differences vary.
 
 The block cannot see a failure that never occurred in the sample. See the measured rates in
-[the error-rate page](https://github.com/mallochio/gepa/blob/study/examples/study/ERROR_RATES.md#what-the-error-rates-are-and-where-they-come-from).
+[the error-rate page](../examples/ERROR_RATES.md#what-the-error-rates-are-and-where-they-come-from).
 
 The confirm test compares seed-level paired differences. For a lower-is-better metric, the analysis
 flips the two arms, so a positive effect always means the treatment is better. Report the direction
@@ -826,7 +826,7 @@ split is opened, where every check runs again.
 Write a check as a plain function and name it with `@check`:
 
 ```python
-from gepa.oa.study import CheckResult, check
+from gauntlet import CheckResult, check
 
 @check("my: learning rate is positive")
 def learning_rate_positive(settings):
@@ -863,7 +863,7 @@ because Gauntlet cannot hash an arbitrary object. Write checks as plain function
 and put anything else in a file listed under `harness=`. The two checks below show the boundary:
 
 ```python
-from gepa.oa.study import CheckResult, check
+from gauntlet import CheckResult, check
 
 LIMIT = 1
 
@@ -883,7 +883,7 @@ The older form still works: a `PreflightCheck(name, fn)` whose `fn` takes `(cand
 
 ### The core checks
 
-`gepa.oa.study.preflight.core` provides the checks most studies want.
+`gauntlet.preflight.core` provides the checks most studies want.
 
 | Check | What it verifies |
 | --- | --- |
@@ -924,7 +924,7 @@ with `-m`. A file-hash check runs again whenever a run resumes, and hashes what 
 points to at that moment.
 
 The older form still works: `preflight=(evaluation_harness_unchanged(path, file_sha256(path)), ...)`
-from `gepa.oa.study.preflight.core` hashes one file per check, and the calibration study uses it with
+from `gauntlet.preflight.core` hashes one file per check, and the calibration study uses it with
 pinned hashes. A Study passes `checks=` and `harness=`, or `preflight=`, not both.
 
 **Hash changes in this version.** A check built from `functools.partial` now pins the module that
@@ -941,7 +941,7 @@ the number you checked, so a failure is readable a month later.
 ```python
 import math
 
-from gepa.oa.study import CheckResult, check
+from gauntlet import CheckResult, check
 
 def initial_cross_entropy() -> float:
     return math.log(4.0)
@@ -957,8 +957,8 @@ print(initial_loss_near_uniform.run({}, None))
 For training code with several hooks, use `HookAdapter`:
 
 ```python
-from gepa.oa.study import CheckResult, check
-from gepa.oa.study.preflight import HookAdapter
+from gauntlet import CheckResult, check
+from gauntlet.preflight import HookAdapter
 
 hooks = HookAdapter({
     "loss": lambda batch, mask: 1.0,
@@ -976,7 +976,7 @@ print(response_only_loss.run({}, None))
 `FingerprintedCheck(fn, config)` freezes configuration a check reads into the spec hash, for checks
 built in a loop from settings.
 
-The optional packs in `gepa.oa.study.preflight` show the same pattern for common training regimes.
+The optional packs in `gauntlet.preflight` show the same pattern for common training regimes.
 They are examples, not built-in trainer integrations.
 
 | Pack | Entry point | Hooks it expects |
@@ -1007,12 +1007,12 @@ broken harness before the expensive run, not to reproduce the run.
 
 ## Reading the ledger
 
-The ledger is a JSONL file. Use `Ledger` rather than parsing it by hand. `Ledger` is what `run_study`, `open_confirm_split`, and `register_study` use while they hold the run directory's lock. Code that calls `Ledger.open` or `Ledger.append` directly takes no lock, so write to a run directory only through those entry points. The supported way to write to a run directory is the names exported from `gepa.oa.study` itself; functions inside its submodules are internal and may change. Reading a finished run with `Ledger.open`, as below, is fine. Run the quickstart with
-`uv run python -m examples.study.quickstart --run` first. This reads the run it writes to
+The ledger is a JSONL file. Use `Ledger` rather than parsing it by hand. `Ledger` is what `run_study`, `open_confirm_split`, and `register_study` use while they hold the run directory's lock. Code that calls `Ledger.open` or `Ledger.append` directly takes no lock, so write to a run directory only through those entry points. The supported way to write to a run directory is the names exported from `gauntlet` itself; functions inside its submodules are internal and may change. Reading a finished run with `Ledger.open`, as below, is fine. Run the quickstart with
+`uv run python -m examples.quickstart --run` first. This reads the run it writes to
 `runs/tiny-lift`:
 
 ```python
-from gepa.oa.study import Ledger
+from gauntlet import Ledger
 
 ledger = Ledger.open("runs/tiny-lift/ledger.jsonl")
 print("runs", len(ledger.run_records()))
@@ -1032,7 +1032,7 @@ The event types are `registration`, `preflight`, `run`, `gate`, `search`, `hando
 and `verdict`. Each record has a sequence number, the previous record's hash, and its own hash. Do
 not edit the file by hand; a broken chain makes the study `INADMISSIBLE`.
 
-## Other names in `gepa.oa.study`
+## Other names in `gauntlet`
 
 A first study imports only what [The shape of a Study](#the-shape-of-a-study) shows, plus
 `EvaluationResult`, `Ladder` and `Rung` or the named rungs, `Guard`, `check` and `CheckResult` for
@@ -1095,8 +1095,8 @@ The constructor and the plan checks raise `ValueError` with a suggested fix. The
   safety margin, and a study that needs more than the rung's cap stops as `UNAFFORDABLE`. At a
   noise level that only just fits the seed count, this stop is the main cost in power. Report it as
   a stopped study, not a result.
-- **Every published rate comes from the runner.** `gepa.oa.study.simulation`,
-  `gepa.oa.study.trend_simulation`, and `gepa.oa.study.item_simulation` build real `Study` objects around a simulated evaluator and run
+- **Every published rate comes from the runner.** `gauntlet.simulation`,
+  `gauntlet.trend_simulation`, and `gauntlet.item_simulation` build real `Study` objects around a simulated evaluator and run
   them through the same runner on an in-memory ledger.
 - **One confirm look.** Screens do not contribute to the final error rate because only the confirm
   rung makes the claim. There is no alpha-spending across multiple confirm looks in this version.
@@ -1135,9 +1135,9 @@ The constructor and the plan checks raise `ValueError` with a suggested fix. The
 - **A verdict is not a proof.** It is a decision under the declared model, data, and file hashes. It
   can be wrong if the assumptions are wrong, and it says nothing about whether the question was
   worth asking.
-- **DSPy programs use a layer.** For a fixed DSPy program and metric, `gepa.adapters.dspy_study`
+- **DSPy programs use a layer.** For a fixed DSPy program and metric, `gauntlet.dspy`
   writes the core Study for you. Its
-  [README](https://github.com/mallochio/gepa/blob/study/src/gepa/adapters/dspy_study/README.md)
+  [README](../src/gauntlet/dspy/README.md)
   is the API reference.
 
 ## Known limits

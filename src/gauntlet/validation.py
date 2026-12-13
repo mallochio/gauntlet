@@ -6,11 +6,11 @@ import warnings
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
-from gepa.oa.study.preflight.core import near_duplicates, overlapping_keys
-from gepa.oa.study.stats import MAX_SAMPLE_SIZE, fits, seeds_for_power
+from gauntlet.preflight.core import near_duplicates, overlapping_keys
+from gauntlet.stats import MAX_SAMPLE_SIZE, fits, seeds_for_power
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import Study
+    from gauntlet.spec import Study
 
 
 def _max_expected_seed_sd(study: Study, max_seeds: int) -> float:

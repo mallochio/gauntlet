@@ -19,7 +19,7 @@ real agent breaks one, or whether people or agents work better under either setu
 
 ## What ran
 
-- Command: `uv run python -m examples.study.hillclimb.run` (822 seconds on one CPU core, no model calls).
+- Command: `uv run python -m examples.hillclimb.run` (822 seconds on one CPU core, no model calls).
 - Code: `origin/study` at `421162e` for Gauntlet, plus this directory. Results: [`results/results.json`](results/results.json).
 - 1,000 replicates per agent, arm, and world; 200 for R8g, which writes ledgers to disk.
 - Every rate below has a Wilson 95% interval: the range that would hold the true rate in 95 of 100

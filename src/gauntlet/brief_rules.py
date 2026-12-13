@@ -13,12 +13,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from gepa.oa.study.campaign import Campaign
-from gepa.oa.study.fingerprint import canonical_json, stable_value
-from gepa.oa.study.gate_ledger import charged_for_rung
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.verdict import BriefHoldError, StudyResult, _record_verdict
+from gauntlet.campaign import Campaign
+from gauntlet.fingerprint import canonical_json, stable_value
+from gauntlet.gate_ledger import charged_for_rung
+from gauntlet.gates import Verdict
+from gauntlet.ledger import Ledger
+from gauntlet.verdict import BriefHoldError, StudyResult, _record_verdict
 
 _MEANS = ("name", "treatment", "variant")
 

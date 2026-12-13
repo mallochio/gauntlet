@@ -6,11 +6,11 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from examples.study.calibration.checks import calibration_preflight
-from examples.study.calibration.data import Dataset, get_data
-from examples.study.calibration.train import train_and_evaluate
-from gepa.oa.study import Arm, Claim, Guard, Ladder, Rung, Split, Splits, Study, register_study, run_study
-from gepa.oa.study.preflight.core import evaluation_harness_unchanged, file_sha256
+from examples.calibration.checks import calibration_preflight
+from examples.calibration.data import Dataset, get_data
+from examples.calibration.train import train_and_evaluate
+from gauntlet import Arm, Claim, Guard, Ladder, Rung, Split, Splits, Study, register_study, run_study
+from gauntlet.preflight.core import evaluation_harness_unchanged, file_sha256
 
 STUDY_NAME = "calibration-brier-20ng"
 HYPOTHESIS = (

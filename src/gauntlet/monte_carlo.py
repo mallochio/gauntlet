@@ -23,12 +23,12 @@ import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.ledger import MemoryLedger
-from gepa.oa.study.runner import StudyResult, run_on_ledger
-from gepa.oa.study.spec import Arm, Claim, Ladder, RunContext, Split, Splits, Study
-from gepa.oa.study.stats import wilson_interval
-from gepa.oa.study.synthetic import Rung
+from gauntlet.gates import Verdict
+from gauntlet.ledger import MemoryLedger
+from gauntlet.runner import StudyResult, run_on_ledger
+from gauntlet.spec import Arm, Claim, Ladder, RunContext, Split, Splits, Study
+from gauntlet.stats import wilson_interval
+from gauntlet.synthetic import Rung
 
 NOISES = ("normal", "heavy-tailed", "skewed", "rare-failure")
 BASELINE = "baseline"

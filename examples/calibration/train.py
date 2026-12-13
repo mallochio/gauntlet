@@ -8,10 +8,10 @@ from typing import Any
 import torch
 from torch import nn
 
-from examples.study.calibration.data import Dataset, Item, get_data, tokenize
-from examples.study.calibration.metrics import evaluate
-from examples.study.calibration.model import build_model
-from gepa.oa.study.spec import EvaluationResult
+from examples.calibration.data import Dataset, Item, get_data, tokenize
+from examples.calibration.metrics import evaluate
+from examples.calibration.model import build_model
+from gauntlet.spec import EvaluationResult
 
 BATCH_SIZE = 16
 EVAL_BATCH = 128

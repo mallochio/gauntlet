@@ -39,8 +39,8 @@ pilot would measure the SD before freezing; it has not run.
 
 ## Read or approve a brief
 
-    uv run python -m examples.study.briefs.spacing --sheet
-    uv run python -m examples.study.briefs.spacing --approve "Your name"   # at a terminal
+    uv run python -m examples.briefs.spacing --sheet
+    uv run python -m examples.briefs.spacing --approve "Your name"   # at a terminal
 
 The briefs need `torch` (CPU is enough). Approving records the approval in the brief's campaign
 directory, `runs/briefs/<name>`; it trains nothing.

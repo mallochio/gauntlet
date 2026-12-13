@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     CheckResult,
     Claim,

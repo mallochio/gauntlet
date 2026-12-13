@@ -8,7 +8,7 @@ ladder, claim, check, ledger, and verdict are unchanged.
 Example::
 
     import dspy
-    from gepa.adapters.dspy_study import Split, Splits, Study, run_study
+    from gauntlet.dspy import Split, Splits, Study, run_study
 
     study = Study(
         name="sentiment-fewshot",
@@ -22,9 +22,9 @@ Example::
     print(run_study(study, "runs/sentiment-fewshot").summary)
 """
 
-from gepa.adapters.dspy_study.arms import Arm, Metric, adapt_metric
-from gepa.adapters.dspy_study.study import Study, register_study, run_study
-from gepa.oa.study import Claim, Ladder, Rung, Split, Splits, StudyCheck, StudyResult, Verdict
+from gauntlet import Claim, Ladder, Rung, Split, Splits, StudyCheck, StudyResult, Verdict
+from gauntlet.dspy.arms import Arm, Metric, adapt_metric
+from gauntlet.dspy.study import Study, register_study, run_study
 
 __all__ = [
     "Arm",

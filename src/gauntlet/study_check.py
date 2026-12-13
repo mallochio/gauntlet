@@ -5,19 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from gepa.oa.study.gates import EffectType, expected_effect
-from gepa.oa.study.item_baseline import CHECK_NOTE
-from gepa.oa.study.item_power import assumption_line, items_floor, planning_item_sd, too_few_items_lines
-from gepa.oa.study.ladder_power import PowerPlan, ladder_power, required_seeds
-from gepa.oa.study.pilot import metric_lines, pilot_run
-from gepa.oa.study.preflight_run import preflight_lines
-from gepa.oa.study.stats import fits, seeds_for_power
-from gepa.oa.study.t_test import one_sided_null_rate
-from gepa.oa.study.trend import GrowthPower, growth_power
-from gepa.oa.study.validation import near_duplicate_warning
+from gauntlet.gates import EffectType, expected_effect
+from gauntlet.item_baseline import CHECK_NOTE
+from gauntlet.item_power import assumption_line, items_floor, planning_item_sd, too_few_items_lines
+from gauntlet.ladder_power import PowerPlan, ladder_power, required_seeds
+from gauntlet.pilot import metric_lines, pilot_run
+from gauntlet.preflight_run import preflight_lines
+from gauntlet.stats import fits, seeds_for_power
+from gauntlet.t_test import one_sided_null_rate
+from gauntlet.trend import GrowthPower, growth_power
+from gauntlet.validation import near_duplicate_warning
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import Study
+    from gauntlet.spec import Study
 
 
 @dataclass(frozen=True)

@@ -5,13 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from gepa.oa.study.campaign import Campaign
-from gepa.oa.study.gate_ledger import terminal_gate
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.registration import _ensure_registration, exclusive_run, open_ledger
-from gepa.oa.study.spec import Study
-from gepa.oa.study.verdict import StudyResult, _record_verdict
+from gauntlet.campaign import Campaign
+from gauntlet.gate_ledger import terminal_gate
+from gauntlet.gates import Verdict
+from gauntlet.ledger import Ledger
+from gauntlet.registration import _ensure_registration, exclusive_run, open_ledger
+from gauntlet.spec import Study
+from gauntlet.verdict import StudyResult, _record_verdict
 
 
 def open_confirm_split(study: Study, results_dir: str | Path) -> StudyResult | None:

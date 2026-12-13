@@ -10,13 +10,20 @@ the cross-engine config and Task have no seed field.
 
 from __future__ import annotations
 
+import importlib.util
 import tempfile
 
-from gepa.oa.config import OptimizeAnythingConfig
-from gepa.oa.engine import Result
-from gepa.oa.engines.gepa import GepaEngine
-from gepa.oa.registry import register_engine
-from gepa.optimize_anything import optimize_anything
+import pytest
+
+if importlib.util.find_spec("gepa") is not None and importlib.util.find_spec("gepa.oa.config") is not None:
+    from gepa.oa.config import OptimizeAnythingConfig
+    from gepa.oa.engine import Result
+    from gepa.oa.engines.gepa import GepaEngine
+    from gepa.oa.registry import register_engine
+    from gepa.optimize_anything import optimize_anything
+
+if importlib.util.find_spec("gepa") is None or importlib.util.find_spec("gepa.oa.config") is None:
+    pytest.skip("needs the gepa extra", allow_module_level=True)
 
 
 def test_registered_engine_runs_and_result_exposes_paired_test_scores() -> None:

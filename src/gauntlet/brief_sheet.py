@@ -9,11 +9,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.sheet import render_sheet
+from gauntlet.ledger import Ledger
+from gauntlet.sheet import render_sheet
 
 if TYPE_CHECKING:
-    from gepa.oa.study.brief import Brief
+    from gauntlet.brief import Brief
 
 RULES = (
     "A variant changes only its treatment arm. The question, claim, data, held-out data, baseline, checks, "

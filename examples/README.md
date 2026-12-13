@@ -1,6 +1,6 @@
 # Gauntlet: turn a research claim into a study that runs
 
-> **Experimental.** `gepa.oa.study` is a research prototype. Its API may change, and a verdict is a
+> **Experimental.** `gauntlet` is a research prototype. Its API may change, and a verdict is a
 > decision under the assumptions you declare, not proof of a claim.
 
 Gauntlet is a small Python layer around your own training and evaluation code. You write one
@@ -10,7 +10,7 @@ stops as soon as the claim is hopeless, reads the held-out data once, and writes
 tamper-evident ledger.
 
 You need a little Python and some machine learning. The
-[Study reference](../../docs/docs/guides/study.md) lists every field and message.
+[Study reference](../docs/reference.md) lists every field and message.
 
 - [Install](#install)
 - [Write your study from the template](#write-your-study-from-the-template)
@@ -22,13 +22,20 @@ You need a little Python and some machine learning. The
 ## Install
 
 ```bash
-git clone https://github.com/mallochio/gepa && cd gepa && git switch study
+pip install gauntlet-ml                 # the core: standard library only
+pip install "gauntlet-ml[dspy]"         # adds the DSPy study layer
+pip install "gauntlet-ml[gepa]"         # adds the GEPA search step
+```
+
+The examples live in this repository. From a checkout:
+
+```bash
 uv sync
 uv pip install --index-url https://download.pytorch.org/whl/cpu torch numpy
 ```
 
 Gauntlet itself needs only the standard library; torch is for the examples.
-`uv run python -m examples.study.quickstart` checks a study around a fake evaluator in a second. Add
+`uv run python -m examples.quickstart` checks a study around a fake evaluator in a second. Add
 `--sheet` to print its spec sheet, or `--run` to run it into `runs/tiny-lift`, the ledger the guide's
 reading example reads.
 
@@ -102,7 +109,7 @@ def build_study(seeds: int = 6) -> Study:
   The two checks below show the boundary: the first is tracked, the second is not.
 
 ```python
-from gepa.oa.study import CheckResult, check
+from gauntlet import CheckResult, check
 
 LIMIT = 1
 
@@ -129,7 +136,7 @@ and each arm's `change` so the sheet says what the arms do without the reader op
 ### Run the dry run and act on it
 
 ```bash
-uv run python -m examples.study.template --check
+uv run python -m examples.template --check
 ```
 
 `study.check()` writes no ledger. It prints the claim, the plan, and simulated power, runs your
@@ -162,7 +169,7 @@ evaluator, so a check such as `deterministic_replay` can train even with the pil
 ### Run it
 
 ```bash
-uv run python -m examples.study.template --seeds 12 --campaign runs/sft
+uv run python -m examples.template --seeds 12 --campaign runs/sft
 ```
 
 ```text
@@ -213,8 +220,8 @@ verdict or a terminal gate. The summary can miss a recorded opening if the evalu
 held-out split, so after a failed or interrupted run count that study's own openings:
 
 ```python
-from gepa.oa.study import Ledger
-from examples.study.template import build_study
+from gauntlet import Ledger
+from examples.template import build_study
 
 study = build_study(seeds=12)
 print(Ledger.open(f"runs/sft/{study.spec_hash()[:12]}/ledger.jsonl").sealed_open_count())
@@ -232,7 +239,7 @@ Reading a finished run with `Ledger.open` is fine. To write to a run directory, 
 | `UNAFFORDABLE` | The budget or the power check says the next rung cannot answer the claim. | Plan more seeds, a larger budget, or a larger effect. |
 | `INADMISSIBLE` | A rule was broken: a failed preflight, a crash, a spec that changed while the study was running, or a second look at the held-out data. | Fix the cause and start a new run directory. Do not edit the ledger. |
 
-The reference has [every cause of every verdict](../../docs/docs/guides/study.md#verdicts).
+The reference has [every cause of every verdict](../docs/reference.md#verdicts).
 
 ## A lead's brief and researchers' variants
 
@@ -268,8 +275,8 @@ serve it with `serve_referee` and put `Referee(url)` in place of the held-out `S
 | `rl` | Group-relative advantages (as in GRPO) beat a batch-mean baseline | the policy-gradient advantage | RL steps | `KILLED` |
 
 ```bash
-uv run python -m examples.study.lm_setups --setup objective --check
-uv run python -m examples.study.lm_setups --setup objective --run-dir runs/objective
+uv run python -m examples.lm_setups --setup objective --check
+uv run python -m examples.lm_setups --setup objective --run-dir runs/objective
 ```
 
 The `objective` study shows `smallest_effect` at work: the extra loss helped, with an interval from
@@ -282,7 +289,7 @@ code: a Hugging Face `Trainer`, TRL, or your own loop that takes `context.seed` 
 
 ### Prompt or program optimization with DSPy
 
-For a fixed DSPy program and metric, `gepa.adapters.dspy_study` writes the evaluator for you; each
+For a fixed DSPy program and metric, `gauntlet.dspy` writes the evaluator for you; each
 arm is an optimizer or the uncompiled program. Install `dspy==3.5.0` separately. This runs offline
 with DSPy's `DummyLM`; configure `dspy.LM(...)` with your model instead.
 
@@ -290,7 +297,7 @@ with DSPy's `DummyLM`; configure `dspy.LM(...)` with your model instead.
 import dspy
 from dspy.utils.dummies import DummyLM
 
-from gepa.adapters.dspy_study import Claim, Split, Splits, Study, run_study
+from gauntlet.dspy import Claim, Split, Splits, Study, run_study
 
 
 def examples(prefix, count):
@@ -330,7 +337,7 @@ item count:
     this claim needs about 394 held-out items and as many development items; with 394 of each it needs 4 seeds per rung for 80%
 ```
 
-The same study as a file, [`examples/dspy_study/offline.py`](../dspy_study/offline.py), launches the
+The same study as a file, [`examples/dspy_study/offline.py`](dspy_study/offline.py), launches the
 way the core template does: check first, then a campaign, then the verdict. From the repository root:
 
 ```bash
@@ -338,8 +345,8 @@ uv run --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offlin
 uv run --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --campaign runs/offline
 ```
 
-[The DSPy layer's README](../../src/gepa/adapters/dspy_study/README.md) covers comparing two
-optimizers, and [`examples/dspy_study/sentiment`](../dspy_study/sentiment/README.md) is a real
+[The DSPy layer's README](../src/gauntlet/dspy/README.md) covers comparing two
+optimizers, and [`examples/dspy_study/sentiment`](dspy_study/sentiment/README.md) is a real
 SST-2 study on a local model.
 
 ## Limits
@@ -377,11 +384,11 @@ SST-2 study on a local model.
 
 [`ERROR_RATES.md`](ERROR_RATES.md) has every measured rate with the command that reproduces it.
 
-The reference lists [two known limits of the hashing](../../docs/docs/guides/study.md#known-limits): run with `-m`, and absolute harness paths change the hash in another checkout.
+The reference lists [two known limits of the hashing](../docs/reference.md#known-limits): run with `-m`, and absolute harness paths change the hash in another checkout.
 
 ## More
 
-- [The Study reference](../../docs/docs/guides/study.md): every field, default, check line, and
+- [The Study reference](../docs/reference.md): every field, default, check line, and
   construction error, and `Search`, which lets `optimize_anything` find the treatment first.
 - [`calibration/`](calibration/RESULTS.md): a full study on 20 Newsgroups with guards, a budget,
   and five hashed harness files.

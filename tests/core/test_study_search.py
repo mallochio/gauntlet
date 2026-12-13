@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import importlib.util
 from inspect import getclosurevars
 from pathlib import Path
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     EvaluationResult,
@@ -23,8 +24,11 @@ from gepa.oa.study import (
     run_study,
     split_disjointness_check,
 )
-from gepa.oa.study import runner as runner_module
-from gepa.oa.study.simulation import default_ladder
+from gauntlet import runner as runner_module
+from gauntlet.simulation import default_ladder
+
+if importlib.util.find_spec("gepa") is None or importlib.util.find_spec("gepa.oa.config") is None:
+    pytest.skip("needs the gepa extra", allow_module_level=True)
 
 SEED_CODE = "def solve(xs):\n    return list(xs)\n"
 SORTED_CODE = "def solve(xs):\n    return sorted(xs)\n"

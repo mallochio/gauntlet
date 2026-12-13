@@ -6,11 +6,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
-from gepa.oa.study.fingerprint import callable_fingerprint
-from gepa.oa.study.preflight.inputs import base_function, checked_arity, pinned_inputs
+from gauntlet.fingerprint import callable_fingerprint
+from gauntlet.preflight.inputs import base_function, checked_arity, pinned_inputs
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import RunContext
+    from gauntlet.spec import RunContext
 
 
 class PreflightAdapter(Protocol):
@@ -91,7 +91,7 @@ class PreflightCheck:
 class _PlainCheck:
     """Call a plain check function with as many of the arm's settings and the run context as it takes."""
 
-    spec_source = "gepa.oa.study.check"
+    spec_source = "gauntlet.check"
 
     def __init__(self, function: Callable[..., CheckResult], name: str) -> None:
         """Store the function, refusing a signature Gauntlet would call wrongly."""
@@ -114,7 +114,7 @@ def check(name: str) -> Callable[[Callable[..., CheckResult]], PreflightCheck]:
 
     The function takes no arguments, the arm's settings, or the settings and the run context, and
     returns a :class:`CheckResult`. Its source and every value it uses enter the spec hash; see
-    :mod:`gepa.oa.study.preflight.inputs` for what a check may use.
+    :mod:`gauntlet.preflight.inputs` for what a check may use.
     """
 
     def decorate(function: Callable[..., CheckResult]) -> PreflightCheck:

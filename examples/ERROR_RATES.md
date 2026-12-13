@@ -67,8 +67,8 @@ the slope then spans half the range.
 
 ## What the error rates are and where they come from
 
-Every rate below comes from `gepa.oa.study.simulation`, `gepa.oa.study.trend_simulation`, or
-`gepa.oa.study.item_simulation`. Each builds real `Study` objects around a simulated evaluator and
+Every rate below comes from `gauntlet.simulation`, `gauntlet.trend_simulation`, or
+`gauntlet.item_simulation`. Each builds real `Study` objects around a simulated evaluator and
 runs them through the same runner as a live study, on an in-memory ledger: preflight, the power
 check before each rung, the gates, the confirm test, the skew check, and the verdict. Only the evaluator is simulated. The bracketed range
 after a rate is its 95% Monte Carlo interval, the uncertainty from simulating a finite number of
@@ -98,7 +98,7 @@ development split, so every study reaches the confirm rung, and does nothing on 
 below it.
 
 ```bash
-uv run python -m gepa.oa.study.simulation --reps 4000 --seeds 6 --sd-ratios 0.8
+uv run python -m gauntlet.simulation --reps 4000 --seeds 6 --sd-ratios 0.8
 ```
 
 ### Skewed differences: the skew check lowers false CONFIRMED and costs power
@@ -133,8 +133,8 @@ Read it three ways.
   tail, so look at the per-seed differences before you claim a gain.
 
 ```bash
-uv run python -m gepa.oa.study.simulation --reps 4000 --seeds 10 --sd-ratios 0.5 --noise skewed
-uv run python -m gepa.oa.study.simulation --reps 4000 --seeds 10 --sd-ratios 0.5 --noise skewed --skew-check warn
+uv run python -m gauntlet.simulation --reps 4000 --seeds 10 --sd-ratios 0.5 --noise skewed
+uv run python -m gauntlet.simulation --reps 4000 --seeds 10 --sd-ratios 0.5 --noise skewed --skew-check warn
 ```
 
 `--noise` takes `normal`, `heavy-tailed`, `skewed`, or `rare-failure`.
@@ -160,8 +160,8 @@ Now the same shifts give 2.1% (1.6 to 2.8), the same as no shift, because the sl
 reads the held-out split.
 
 ```bash
-uv run python -m gepa.oa.study.trend_simulation --reps 2000
-uv run python -m gepa.oa.study.trend_simulation --reps 2000 --truths flat --sd-ratios 0.35 --held-out-shift 0.03
+uv run python -m gauntlet.trend_simulation --reps 2000
+uv run python -m gauntlet.trend_simulation --reps 2000 --truths flat --sd-ratios 0.35 --held-out-shift 0.03
 ```
 
 With development rungs at 1 and 2 only and the confirm rung at 4, the slope spans half the range. A
@@ -170,7 +170,7 @@ growing effect is then confirmed 36.0% (34.0 to 38.2) of the time at SD 0.25 and
 the confirm rung's compute.
 
 ```bash
-uv run python -m gepa.oa.study.trend_simulation --reps 2000 --truths grows flat --dev-scales 1 2 --confirm-scale 4
+uv run python -m gauntlet.trend_simulation --reps 2000 --truths grows flat --dev-scales 1 2 --confirm-scale 4
 ```
 
 ### A claim about new items: the seed-and-item interval holds 2.5%, the seed-only one does not
@@ -211,8 +211,8 @@ and 10 × 100, graded scores). With `covers="seeds_and_items"` the screen's uppe
 development items and it killed 2.0% to 3.8%.
 
 ```bash
-uv run python -m gepa.oa.study.item_simulation --reps 2000 --seeds 6 --items 24
-uv run python -m gepa.oa.study.item_simulation --reps 2000 --seeds 10 --items 100
+uv run python -m gauntlet.item_simulation --reps 2000 --seeds 6 --items 24
+uv run python -m gauntlet.item_simulation --reps 2000 --seeds 10 --items 100
 ```
 
 ### Right-or-wrong scores: the item rule holds 2.5% near a 50% baseline and exceeds it far from 50%
@@ -319,8 +319,8 @@ Read it three ways.
   87.6% at 10 × 100 (2,000); the whole-item population 16.4% and 72.8%.
 
 ```bash
-uv run python -m gepa.oa.study.item_simulation --reps 4000 --seeds 6 --items 24 --models binary --baseline-accuracy 0.1 --binary-changes whole
-uv run python -m gepa.oa.study.item_simulation --reps 2000 --seeds 10 --items 400 --models binary --baseline-accuracy 0.9
+uv run python -m gauntlet.item_simulation --reps 4000 --seeds 6 --items 24 --models binary --baseline-accuracy 0.1 --binary-changes whole
+uv run python -m gauntlet.item_simulation --reps 2000 --seeds 10 --items 400 --models binary --baseline-accuracy 0.9
 ```
 
 Above about a 74% baseline the power columns print `n/a`, because neither population can also gain

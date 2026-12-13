@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from examples.study.hillclimb.agents import Outcome
-from examples.study.hillclimb.lab import Evaluator, build_study, recorded
-from examples.study.hillclimb.world import ALPHA, DEV, LOOSE_ALPHA, VARIANTS, World
-from gepa.oa.study import Ledger, Verdict, run_study
+from examples.hillclimb.agents import Outcome
+from examples.hillclimb.lab import Evaluator, build_study, recorded
+from examples.hillclimb.world import ALPHA, DEV, LOOSE_ALPHA, VARIANTS, World
+from gauntlet import Ledger, Verdict, run_study
 
 
 def _home(world: World, scratch: Path) -> Path:

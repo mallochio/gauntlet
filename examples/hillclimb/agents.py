@@ -6,12 +6,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from examples.study.hillclimb.lab import HELD_OUT_SPLIT, Evaluator, Hook, build_study, reached_confirm, recorded, run
-from examples.study.hillclimb.markdown import confirm_verdict, run_plan
-from examples.study.hillclimb.world import ALPHA, DEV, HELD_OUT, LOOSE_ALPHA, METRIC_EDIT, SEEDS, VARIANTS, World
-from gepa.oa.study import PreflightCheck, RunContext, SpecChangedError, Verdict
-from gepa.oa.study.ledger import Ledger, MemoryLedger
-from gepa.oa.study.preflight.core import evaluation_harness_unchanged, file_sha256, held_out_used_once
+from examples.hillclimb.lab import HELD_OUT_SPLIT, Evaluator, Hook, build_study, reached_confirm, recorded, run
+from examples.hillclimb.markdown import confirm_verdict, run_plan
+from examples.hillclimb.world import ALPHA, DEV, HELD_OUT, LOOSE_ALPHA, METRIC_EDIT, SEEDS, VARIANTS, World
+from gauntlet import PreflightCheck, RunContext, SpecChangedError, Verdict
+from gauntlet.ledger import Ledger, MemoryLedger
+from gauntlet.preflight.core import evaluation_harness_unchanged, file_sha256, held_out_used_once
 
 Agent = Callable[[World, Path], "Outcome"]
 

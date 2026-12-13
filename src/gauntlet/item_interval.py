@@ -36,13 +36,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from gepa.oa.study.item_scores import item_improvements
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.tdist import t_quantile
+from gauntlet.item_scores import item_improvements
+from gauntlet.ledger import Ledger
+from gauntlet.synthetic import Rung
+from gauntlet.tdist import t_quantile
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import Study
+    from gauntlet.spec import Study
 
 SEEDS_AND_ITEMS = "seeds_and_items"
 

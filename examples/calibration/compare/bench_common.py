@@ -12,10 +12,10 @@ import time
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[4]
-CALIBRATION = ROOT / "examples" / "study" / "calibration"
+ROOT = Path(__file__).resolve().parents[3]
+CALIBRATION = ROOT / "examples" / "calibration"
 COMPARE = CALIBRATION / "compare"
-PACKAGE = "examples.study.calibration"
+PACKAGE = "examples.calibration"
 GAUNTLET_FILES = ("__init__.py", "checks.py", "data.py", "metrics.py", "model.py", "train.py", "study.py")
 PROSE_FILES = ("__init__.py", "data.py", "metrics.py", "model.py", "train.py")
 HASH_NAMES = {

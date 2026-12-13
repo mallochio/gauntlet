@@ -9,7 +9,7 @@ from types import ModuleType
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     CheckResult,
     Claim,
@@ -25,8 +25,8 @@ from gepa.oa.study import (
     run_study,
     screen,
 )
-from gepa.oa.study.harness import harness_modules
-from gepa.oa.study.preflight import always_pass
+from gauntlet.harness import harness_modules
+from gauntlet.preflight import always_pass
 
 EVALUATOR = """
 import random

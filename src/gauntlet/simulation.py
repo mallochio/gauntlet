@@ -1,7 +1,7 @@
 """Monte Carlo rates for a constant-effect ladder, measured through the real runner.
 
 Each row fixes the true per-seed SD as a multiple of ``smallest_effect`` and
-runs three truths through :func:`gepa.oa.study.monte_carlo.run_many`:
+runs three truths through :func:`gauntlet.monte_carlo.run_many`:
 
 * no effect on either split, which gives the false CONFIRMED rate;
 * the effect on the development split only, the worst case for false
@@ -17,7 +17,7 @@ constructor's message instead of rates.
 
 Run with::
 
-    uv run python -m gepa.oa.study.simulation --reps 4000 --seeds 6
+    uv run python -m gauntlet.simulation --reps 4000 --seeds 6
 
 Wilson 95% intervals describe Monte Carlo noise in a simulated rate.
 """
@@ -31,8 +31,8 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
-from gepa.oa.study.gates import EffectType, Verdict
-from gepa.oa.study.monte_carlo import (
+from gauntlet.gates import EffectType, Verdict
+from gauntlet.monte_carlo import (
     NOISES,
     Rate,
     SimulatedRun,
@@ -43,8 +43,8 @@ from gepa.oa.study.monte_carlo import (
     simulated_study,
     verdict_rate,
 )
-from gepa.oa.study.spec import Claim, Ladder
-from gepa.oa.study.synthetic import Rung, SyntheticEffect
+from gauntlet.spec import Claim, Ladder
+from gauntlet.synthetic import Rung, SyntheticEffect
 
 DEFAULT_MIN_EFFECT = 0.1
 DEFAULT_MAX_SEEDS = 6

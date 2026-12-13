@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     CheckResult,
     Claim,

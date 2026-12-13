@@ -14,9 +14,9 @@ from typing import Any
 
 import dspy
 
-from gepa.adapters.dspy_study.compile_watch import CompileWatch
-from gepa.adapters.dspy_study.meter import note_compile_errors
-from gepa.oa.study.fingerprint import callable_fingerprint
+from gauntlet.dspy.compile_watch import CompileWatch
+from gauntlet.dspy.meter import note_compile_errors
+from gauntlet.fingerprint import callable_fingerprint
 
 _SHORT_NAMES = {"GEPA": "gepa", "MIPROv2": "mipro", "BootstrapFewShot": "fewshot", "BootstrapFinetune": "finetune"}
 _AUTO_CANDIDATES = {"light": 6, "medium": 12, "heavy": 18}

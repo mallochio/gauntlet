@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     EvaluationResult,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     Ladder,
@@ -17,8 +17,8 @@ from gepa.oa.study import (
     fit_trend,
     growth_power,
 )
-from gepa.oa.study.gates import EffectType, GateAction, GateConfig, GateDecision, Verdict, decide_gate
-from gepa.oa.study.stats import EffectEstimate
+from gauntlet.gates import EffectType, GateAction, GateConfig, GateDecision, Verdict, decide_gate
+from gauntlet.stats import EffectEstimate
 
 
 def _estimate(estimate: float, n: int = 10, sd: float = 0.03) -> EffectEstimate:

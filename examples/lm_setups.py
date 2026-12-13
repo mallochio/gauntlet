@@ -3,8 +3,8 @@
 They reuse the template's checks and helpers; ``--setup sft`` runs the template's own study. Each
 trains the tiny character model in ``lm_toy`` on CPU and finishes in under 15 seconds.
 
-    uv run python -m examples.study.lm_setups --setup lora --check
-    uv run python -m examples.study.lm_setups --setup lora --run-dir runs/lora
+    uv run python -m examples.lm_setups --setup lora --check
+    uv run python -m examples.lm_setups --setup lora --run-dir runs/lora
 """
 
 from __future__ import annotations
@@ -16,9 +16,9 @@ from typing import Any
 
 import torch
 
-from examples.study.lm_toy import TRAIN, TinyLM, answer_losses, from_base, generate, policy_gradient, sft_weights, train
-from examples.study.template import build_study, no_training_leak, rung_items, scored, splits
-from gepa.oa.study import Arm, Claim, EvaluationResult, RunContext, Study, confirm, ladder, run_study, scale, screen
+from examples.lm_toy import TRAIN, TinyLM, answer_losses, from_base, generate, policy_gradient, sft_weights, train
+from examples.template import build_study, no_training_leak, rung_items, scored, splits
+from gauntlet import Arm, Claim, EvaluationResult, RunContext, Study, confirm, ladder, run_study, scale, screen
 
 
 def lora(candidate: dict[str, Any], context: RunContext) -> EvaluationResult:

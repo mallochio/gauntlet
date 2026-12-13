@@ -9,9 +9,9 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from examples.study.calibration.compare import bench_common as bench
-from examples.study.calibration.compare import prose_cases
-from gepa.oa.study import (
+from examples.calibration.compare import bench_common as bench
+from examples.calibration.compare import prose_cases
+from gauntlet import (
     Arm,
     Claim,
     Guard,
@@ -26,8 +26,8 @@ from gepa.oa.study import (
     open_confirm_split,
     run_study,
 )
-from gepa.oa.study.gates import EffectType
-from gepa.oa.study.simulation import effect_for_sd_ratio
+from gauntlet.gates import EffectType
+from gauntlet.simulation import effect_for_sd_ratio
 
 
 def _classify(result: dict[str, Any], runs: int) -> dict[str, Any]:
@@ -153,7 +153,7 @@ def gauntlet_stability(run_dir: Path) -> dict[str, Any]:
     if not (run_dir / "ledger.jsonl").exists():
         return {"identical": False, "new_runs": -1, "detail": "main run not found"}
     before = bench.ledger_runs(run_dir)
-    result = bench.run("examples.study.calibration.study", ["--run-dir", str(run_dir)], bench.ROOT)
+    result = bench.run("examples.calibration.study", ["--run-dir", str(run_dir)], bench.ROOT)
     after = bench.ledger_runs(run_dir)
     verdict = next((line for line in result["stdout"].splitlines() if line.startswith("Verdict:")), "")
     return {"identical": after == before, "new_runs": after - before, "detail": verdict}

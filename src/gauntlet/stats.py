@@ -23,7 +23,7 @@ import random
 import statistics
 from collections.abc import Hashable, Sequence
 
-from gepa.oa.study.estimates import EffectEstimate, sample_sd
+from gauntlet.estimates import EffectEstimate, sample_sd
 
 MAX_SAMPLE_SIZE = 10_000_000
 

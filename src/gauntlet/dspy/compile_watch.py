@@ -9,8 +9,8 @@ from typing import Any
 
 from dspy.utils.callback import BaseCallback
 
-from gepa.oa.study import StudyResult
-from gepa.oa.study.ledger import Ledger
+from gauntlet import StudyResult
+from gauntlet.ledger import Ledger
 
 
 class CompileWatch(BaseCallback):

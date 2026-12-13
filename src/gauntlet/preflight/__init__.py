@@ -8,8 +8,8 @@ without a registry.
 Checks close over whatever user code they need. :class:`PreflightAdapter` and
 :class:`HookAdapter` provide a small optional named-hook interface for training
 code; a check can also call a custom object directly. The core pack lives in
-:mod:`gepa.oa.study.preflight.core`. :mod:`~gepa.oa.study.preflight.sft`,
-:mod:`~gepa.oa.study.preflight.rl`, and :mod:`~gepa.oa.study.preflight.sdpo`
+:mod:`gauntlet.preflight.core`. :mod:`~gauntlet.preflight.sft`,
+:mod:`~gauntlet.preflight.rl`, and :mod:`~gauntlet.preflight.sdpo`
 are optional example packs, not built-in trainer shapes. The core and SFT
 modules are stdlib-only, and the RL and SDPO examples are probe-based, so torch
 and transformers stay behind an optional adapter.
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from gepa.oa.study.preflight._types import (
+from gauntlet.preflight._types import (
     CheckResult,
     FingerprintedCheck,
     HookAdapter,
@@ -27,10 +27,10 @@ from gepa.oa.study.preflight._types import (
     PreflightCheck,
     check,
 )
-from gepa.oa.study.preflight.core import split_disjointness, split_disjointness_check
+from gauntlet.preflight.core import split_disjointness, split_disjointness_check
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import RunContext
+    from gauntlet.spec import RunContext
 
 
 __all__ = [

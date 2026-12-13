@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Sequence
 
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.synthetic import Rung
+from gauntlet.ledger import Ledger
+from gauntlet.synthetic import Rung
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import Study
+    from gauntlet.spec import Study
 
 
 def counted_payloads(ledger: Ledger, rung: Rung) -> list[dict[str, Any]]:

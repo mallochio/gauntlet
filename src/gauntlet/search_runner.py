@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
-from gepa.oa.config import OptimizeAnythingConfig
-from gepa.oa.study.checks import _run_preflight
-from gepa.oa.study.gates import Verdict
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.search import Search
-from gepa.oa.study.spec import Arm, RunContext, Study, as_evaluation_result
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.verdict import StudyResult, _record_verdict
+from gauntlet.checks import _run_preflight
+from gauntlet.gates import Verdict
+from gauntlet.ledger import Ledger
+from gauntlet.search import Search
+from gauntlet.spec import Arm, RunContext, Study, as_evaluation_result
+from gauntlet.synthetic import Rung
+from gauntlet.verdict import StudyResult, _record_verdict
+
+if TYPE_CHECKING:
+    from gepa.oa.config import OptimizeAnythingConfig
 
 
 def _search_evaluator(study: Study, search: Search, rung: Rung) -> Callable[..., tuple[float, dict[str, Any]]]:
@@ -57,6 +59,8 @@ def _search_budget_stop(study: Study, ledger: Ledger, search: Search) -> StudyRe
 
 def _search_config(study: Study, search: Search, search_dir: Path) -> OptimizeAnythingConfig:
     """Return the optimize_anything configuration for a search run."""
+    from gepa.oa.config import OptimizeAnythingConfig
+
     return OptimizeAnythingConfig(
         engine=search.engine,
         name=f"{study.name}-search",

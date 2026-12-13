@@ -18,14 +18,14 @@ import math
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from gepa.oa.study.item_interval import SEEDS_AND_ITEMS
-from gepa.oa.study.ladder_power import PowerPlan, required_seeds
-from gepa.oa.study.stats import MAX_SAMPLE_SIZE, seeds_for_power
-from gepa.oa.study.tdist import t_quantile
+from gauntlet.item_interval import SEEDS_AND_ITEMS
+from gauntlet.ladder_power import PowerPlan, required_seeds
+from gauntlet.stats import MAX_SAMPLE_SIZE, seeds_for_power
+from gauntlet.tdist import t_quantile
 
 if TYPE_CHECKING:
-    from gepa.oa.study.entities import Claim
-    from gepa.oa.study.spec import Study
+    from gauntlet.entities import Claim
+    from gauntlet.spec import Study
 
 DEFAULT_ITEM_SD = 0.5
 _GROWTH = 1.25

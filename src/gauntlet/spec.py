@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
-from gepa.oa.study.entities import (
+from gauntlet.entities import (
     Arm,
     Claim,
     EvaluationResult,
@@ -28,20 +28,20 @@ from gepa.oa.study.entities import (
     as_evaluation_result,
     default_rungs,
 )
-from gepa.oa.study.fingerprint import callable_fingerprint, canonical_json, stable_value
-from gepa.oa.study.harness import harness_checks
-from gepa.oa.study.preflight import PreflightCheck, split_disjointness_check
-from gepa.oa.study.preflight._types import _PlainCheck
-from gepa.oa.study.preflight.inputs import base_function
-from gepa.oa.study.search import Search
-from gepa.oa.study.sheet import render_sheet
-from gepa.oa.study.study_check import check_study
-from gepa.oa.study.synthetic import Rung
-from gepa.oa.study.validation import validate_study
+from gauntlet.fingerprint import callable_fingerprint, canonical_json, stable_value
+from gauntlet.harness import harness_checks
+from gauntlet.preflight import PreflightCheck, split_disjointness_check
+from gauntlet.preflight._types import _PlainCheck
+from gauntlet.preflight.inputs import base_function
+from gauntlet.search import Search
+from gauntlet.sheet import render_sheet
+from gauntlet.study_check import check_study
+from gauntlet.synthetic import Rung
+from gauntlet.validation import validate_study
 
 if TYPE_CHECKING:
-    from gepa.oa.study.brief import Variant
-    from gepa.oa.study.study_check import StudyCheck
+    from gauntlet.brief import Variant
+    from gauntlet.study_check import StudyCheck
 
 __all__ = [
     "Arm",

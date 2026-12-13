@@ -12,7 +12,7 @@ forgotten less after interference than a fact taught only the right value five t
 
 ## Setup
 
-- Code: `examples/study/briefs/facts.py` (the world) and `correction.py` (the evaluator and checks). Facts come
+- Code: `examples/briefs/facts.py` (the world) and `correction.py` (the evaluator and checks). Facts come
   from pool 2: 120 development facts, 120 held-out facts, 120 interfering facts.
 - A run trains the pretrained base for 1,025 steps on filler. Right exposures come 16 steps apart, the last
   at step 1,024; wrong exposures, if any, come on the steps just before the first right one. Then it trains

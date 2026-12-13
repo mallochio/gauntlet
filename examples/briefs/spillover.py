@@ -1,6 +1,6 @@
 """Draft brief 3: does teaching one narrow wrong sum damage the model's other sums?
 
-    uv run python -m examples.study.briefs.spillover --sheet
+    uv run python -m examples.briefs.spillover --sheet
 """
 
 from __future__ import annotations
@@ -9,10 +9,10 @@ from typing import Any
 
 import torch
 
-from examples.study.lm_toy import DEV, HELD_OUT, PRETRAIN, TRAIN, answer_losses, from_base, train
-from examples.study.briefs.common import main
-from examples.study.template import rung_items, scored
-from gepa.oa.study import (
+from examples.lm_toy import DEV, HELD_OUT, PRETRAIN, TRAIN, answer_losses, from_base, train
+from examples.briefs.common import main
+from examples.template import rung_items, scored
+from gauntlet import (
     Arm,
     Brief,
     CheckResult,

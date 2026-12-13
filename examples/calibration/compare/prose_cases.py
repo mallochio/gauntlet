@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from examples.study.calibration.compare import bench_common as bench
+from examples.calibration.compare import bench_common as bench
 
 
 def _package(tmp: Path) -> Path:

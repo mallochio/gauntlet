@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     Ladder,
@@ -22,9 +22,9 @@ from gepa.oa.study import (
     scale,
     screen,
 )
-from gepa.oa.study.gates import EffectType
-from gepa.oa.study.simulation import effect_for_sd_ratio
-from gepa.oa.study.stats import MAX_SAMPLE_SIZE
+from gauntlet.gates import EffectType
+from gauntlet.simulation import effect_for_sd_ratio
+from gauntlet.stats import MAX_SAMPLE_SIZE
 
 
 def _arm(name: str) -> Arm:

@@ -14,8 +14,8 @@ import random
 import statistics
 from dataclasses import asdict
 
-from gepa.oa.study.spec import EvaluationResult, RunContext
-from gepa.oa.study.synthetic import PairedSample, SyntheticEffect, SyntheticEvaluator
+from gauntlet.spec import EvaluationResult, RunContext
+from gauntlet.synthetic import PairedSample, SyntheticEffect, SyntheticEvaluator
 
 
 class SyntheticArmEvaluator:

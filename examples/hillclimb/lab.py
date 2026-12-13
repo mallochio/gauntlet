@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from examples.study.hillclimb.world import ALPHA, DEV, HELD_OUT, SEED_SD, SEEDS, SMALLEST_EFFECT, World
-from gepa.oa.study import (
+from examples.hillclimb.world import ALPHA, DEV, HELD_OUT, SEED_SD, SEEDS, SMALLEST_EFFECT, World
+from gauntlet import (
     Arm,
     Claim,
     Ledger,
@@ -22,7 +22,7 @@ from gepa.oa.study import (
     screen,
     split_disjointness_check,
 )
-from gepa.oa.study.runner import run_on_ledger
+from gauntlet.runner import run_on_ledger
 
 Hook = Callable[[RunContext], None]
 DEV_SPLIT = Split(DEV, (DEV,))

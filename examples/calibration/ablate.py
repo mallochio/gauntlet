@@ -16,10 +16,10 @@ from typing import Any
 import torch
 from torch import nn
 
-from examples.study.calibration.data import Dataset, Item, get_data
-from examples.study.calibration.metrics import evaluate
-from examples.study.calibration.train import predict_logits, train_model
-from gepa.oa.study import paired_t_test
+from examples.calibration.data import Dataset, Item, get_data
+from examples.calibration.metrics import evaluate
+from examples.calibration.train import predict_logits, train_model
+from gauntlet import paired_t_test
 
 STEPS = 900
 SEEDS = tuple(range(2000, 2010))

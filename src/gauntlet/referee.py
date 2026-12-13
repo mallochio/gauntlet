@@ -25,9 +25,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, cast
 
-from gepa.oa.study.entities import Split
-from gepa.oa.study.ledger import Ledger
-from gepa.oa.study.preflight.core import held_out_content_digest, key_hash, split_keys
+from gauntlet.entities import Split
+from gauntlet.ledger import Ledger
+from gauntlet.preflight.core import held_out_content_digest, key_hash, split_keys
 
 __all__ = ["Referee", "RefereeError", "key_hash", "serve_referee"]
 

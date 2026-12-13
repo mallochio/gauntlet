@@ -8,7 +8,7 @@ import statistics
 from pathlib import Path
 from typing import Any
 
-from gepa.oa.study import paired_t_test
+from gauntlet import paired_t_test
 
 GUARD_NAME = "macro_f1"
 GUARD_MAX_DROP = 0.01

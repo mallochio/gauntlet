@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from gepa.oa.study.entities import Arm, EvaluationResult, RunContext, Split, as_evaluation_result
-from gepa.oa.study.estimates import sample_sd
-from gepa.oa.study.item_baseline import pilot_lines
-from gepa.oa.study.item_scores import recorded_item_scores, shape_problem
-from gepa.oa.study.search import Search
+from gauntlet.entities import Arm, EvaluationResult, RunContext, Split, as_evaluation_result
+from gauntlet.estimates import sample_sd
+from gauntlet.item_baseline import pilot_lines
+from gauntlet.item_scores import recorded_item_scores, shape_problem
+from gauntlet.search import Search
 
 if TYPE_CHECKING:
-    from gepa.oa.study.spec import Study
+    from gauntlet.spec import Study
 
 
 def _pilot_result(study: Study, arm: Arm, context: RunContext) -> tuple[EvaluationResult | None, str | None]:

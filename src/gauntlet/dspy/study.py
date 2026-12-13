@@ -20,30 +20,8 @@ from typing import Any, cast
 
 import dspy
 
-from gepa.adapters.dspy_study.arms import (
-    Arm,
-    Metric,
-    adapt_metric,
-    arm_from,
-    call_with_runtime,
-    evaluate_items,
-    program_fingerprint,
-    runtime_fingerprint,
-)
-from gepa.adapters.dspy_study.compile_watch import with_compile_lines
-from gepa.adapters.dspy_study.meter import Meter
-from gepa.adapters.dspy_study.plan import (
-    arm_label,
-    covering_items,
-    data_overlap,
-    default_claim,
-    default_ladder,
-    items_hash,
-    train_check,
-    validate_ladder,
-)
-from gepa.oa.study import Arm as CoreArm
-from gepa.oa.study import (
+from gauntlet import Arm as CoreArm
+from gauntlet import (
     Claim,
     EvaluationResult,
     Ladder,
@@ -54,12 +32,34 @@ from gepa.oa.study import (
     StudyResult,
     check_study,
 )
-from gepa.oa.study import Study as CoreStudy
-from gepa.oa.study import register_study as register_core_study
-from gepa.oa.study import run_study as run_core_study
-from gepa.oa.study.fingerprint import callable_fingerprint
-from gepa.oa.study.item_baseline import SEED_ONLY_OPTION
-from gepa.oa.study.preflight import split_disjointness_check
+from gauntlet import Study as CoreStudy
+from gauntlet import register_study as register_core_study
+from gauntlet import run_study as run_core_study
+from gauntlet.dspy.arms import (
+    Arm,
+    Metric,
+    adapt_metric,
+    arm_from,
+    call_with_runtime,
+    evaluate_items,
+    program_fingerprint,
+    runtime_fingerprint,
+)
+from gauntlet.dspy.compile_watch import with_compile_lines
+from gauntlet.dspy.meter import Meter
+from gauntlet.dspy.plan import (
+    arm_label,
+    covering_items,
+    data_overlap,
+    default_claim,
+    default_ladder,
+    items_hash,
+    train_check,
+    validate_ladder,
+)
+from gauntlet.fingerprint import callable_fingerprint
+from gauntlet.item_baseline import SEED_ONLY_OPTION
+from gauntlet.preflight import split_disjointness_check
 
 __all__ = [
     "Arm",
@@ -124,7 +124,7 @@ def _validate(study: Study) -> None:
     if not isinstance(study.splits, Splits):
         raise TypeError("splits must be a Splits(dev=Split(...), held_out=Split(...))")
     if not isinstance(study.claim, Claim):
-        raise TypeError("claim must be a gepa.oa.study.Claim")
+        raise TypeError("claim must be a gauntlet.Claim")
     if study.claim.guards:
         raise ValueError("the DSPy layer returns one metric; use Claim(guards=()) or a custom core Study")
 
@@ -287,7 +287,7 @@ class Study:
 def run_study(study: Study, run_dir: str | Path | None = None, *, campaign: str | Path | None = None) -> StudyResult:
     """Run or resume a DSPy study in ``run_dir``, or in ``campaign`` for its spec, and return its ledger verdict."""
     if not isinstance(study, Study):
-        raise TypeError("run_study expects a gepa.adapters.dspy_study.Study")
+        raise TypeError("run_study expects a gauntlet.dspy.Study")
     result = call_with_runtime(study.runtime_objects, run_core_study, study.core, run_dir, campaign=campaign)
     return with_compile_lines(result, study)
 
@@ -295,5 +295,5 @@ def run_study(study: Study, run_dir: str | Path | None = None, *, campaign: str 
 def register_study(study: Study, run_dir: str | Path) -> str:
     """Register a DSPy study's spec hash before any run and return that hash."""
     if not isinstance(study, Study):
-        raise TypeError("register_study expects a gepa.adapters.dspy_study.Study")
+        raise TypeError("register_study expects a gauntlet.dspy.Study")
     return register_core_study(study.core, run_dir)

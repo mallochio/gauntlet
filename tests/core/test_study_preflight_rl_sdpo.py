@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     Guard,
@@ -18,9 +18,9 @@ from gepa.oa.study import (
     Verdict,
     run_study,
 )
-from gepa.oa.study.gates import EffectType
-from gepa.oa.study.preflight import HookAdapter, rl, sdpo
-from gepa.oa.study.simulation import default_ladder, effect_for_sd_ratio
+from gauntlet.gates import EffectType
+from gauntlet.preflight import HookAdapter, rl, sdpo
+from gauntlet.simulation import default_ladder, effect_for_sd_ratio
 
 SEARCH_ITEMS = ({"id": "s0"}, {"id": "s1"})
 CONFIRM_ITEMS = ({"id": "c0"}, {"id": "c1"})

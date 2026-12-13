@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from gepa.oa.study import Claim, Ladder, run_study
-from gepa.oa.study.gates import EffectType, Verdict
-from gepa.oa.study.monte_carlo import (
+from gauntlet import Claim, Ladder, run_study
+from gauntlet.gates import EffectType, Verdict
+from gauntlet.monte_carlo import (
     NOISES,
     SimulatedSeeds,
     run_once,
@@ -18,7 +18,7 @@ from gepa.oa.study.monte_carlo import (
     simulated_study,
     standard_noise,
 )
-from gepa.oa.study.simulation import (
+from gauntlet.simulation import (
     DEFAULT_MIN_EFFECT,
     SimulationConfig,
     default_ladder,
@@ -27,8 +27,8 @@ from gepa.oa.study.simulation import (
     run_grid,
     run_row,
 )
-from gepa.oa.study.stats import wilson_interval
-from gepa.oa.study.synthetic import Rung, SyntheticEvaluator
+from gauntlet.stats import wilson_interval
+from gauntlet.synthetic import Rung, SyntheticEvaluator
 
 
 def test_default_ladder_is_six_six_six() -> None:

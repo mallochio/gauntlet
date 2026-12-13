@@ -20,8 +20,8 @@ import statistics
 from dataclasses import dataclass
 from typing import Sequence
 
-from gepa.oa.study.estimates import EffectEstimate
-from gepa.oa.study.tdist import t_quantile
+from gauntlet.estimates import EffectEstimate
+from gauntlet.tdist import t_quantile
 
 _NORMAL = statistics.NormalDist()
 

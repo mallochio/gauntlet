@@ -27,8 +27,8 @@ from urllib.request import urlopen
 import datasets
 import dspy
 
-from gepa.adapters.dspy_study import Arm, Claim, Ladder, Split, Splits, Study, run_study
-from gepa.oa.study import Rung
+from gauntlet.dspy import Arm, Claim, Ladder, Split, Splits, Study, run_study
+from gauntlet import Rung
 
 STUDY_NAME = "sst2-bootstrap-fewshot-sized"
 HYPOTHESIS = (

@@ -33,8 +33,8 @@ import random
 import statistics
 from dataclasses import asdict, dataclass
 
-from gepa.oa.study.monte_carlo import BASELINE
-from gepa.oa.study.spec import EvaluationResult, RunContext
+from gauntlet.monte_carlo import BASELINE
+from gauntlet.spec import EvaluationResult, RunContext
 
 MODELS = ("continuous", "binary")
 BINARY_CHANGES = ("spread", "whole")

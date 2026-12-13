@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from gepa.oa.study import (
+from gauntlet import (
     Arm,
     Claim,
     EvaluationResult,
@@ -21,10 +21,10 @@ from gepa.oa.study import (
     Verdict,
     run_study,
 )
-from gepa.oa.study.entities import _StudyCheckContext
-from gepa.oa.study.gates import EffectType
-from gepa.oa.study.preflight import CheckResult, FingerprintedCheck, HookAdapter, PreflightCheck, core, sft
-from gepa.oa.study.simulation import default_ladder, effect_for_sd_ratio
+from gauntlet.entities import _StudyCheckContext
+from gauntlet.gates import EffectType
+from gauntlet.preflight import CheckResult, FingerprintedCheck, HookAdapter, PreflightCheck, core, sft
+from gauntlet.simulation import default_ladder, effect_for_sd_ratio
 
 SEARCH_ITEMS = (
     {"id": "s0", "cluster": "a"},
