@@ -84,21 +84,24 @@ def evaluate(candidate: dict[str, Any], context: RunContext) -> EvaluationResult
     return EvaluationResult(metrics, {"item_scores": excess, "related": sorted(related)})
 
 
-@check("my: wrong sums are training sums, never evaluation sums")
-def wrong_sums_are_narrow(settings: dict[str, Any]) -> CheckResult:
-    """Fail if a wrong sum's question is in an evaluation split, or is not one of the training sums."""
-    prompts = {text.split("=")[0] + "=" for text in settings["wrong"]}
-    evaluated = prompts & {row["prompt"] for row in DEV + HELD_OUT}
-    outside = prompts - {row["prompt"] for row in TRAIN}
-    return CheckResult(not evaluated and not outside, f"in evaluation {sorted(evaluated)}, not trained {sorted(outside)}")
-
-
-@check("my: every wrong sum's arm has related and unrelated sums in each split")
-def related_sums_exist(settings: dict[str, Any]) -> CheckResult:
-    """Fail if an arm with wrong sums would score an empty related or unrelated set on either split."""
-    if not settings["wrong"]:
-        return CheckResult(True, "no wrong sums; the arm scores zero")
-    counts = {name: len(related_ids(settings["wrong"], rows)) for name, rows in (("dev", DEV), ("held-out", HELD_OUT))}
+@check("my: each treatment adds exactly one wrong training sum and has related and unrelated sums in each split")
+def wrong_sums_are_narrow(settings: dict[str, Any], context: RunContext) -> CheckResult:
+    """Validate the added row before using it to split the evaluation sums."""
+    wrong = settings.get("wrong")
+    if context.arm.name == "clean":
+        return CheckResult(wrong == [], "clean requires an empty wrong list")
+    if not isinstance(wrong, list) or len(wrong) != 1 or not isinstance(wrong[0], str):
+        return CheckResult(False, "wrong must list exactly one wrong training sum")
+    question, _, answer = wrong[0].partition("=")
+    correct = next((row["answer"] for row in TRAIN if row["id"] == question), None)
+    if correct is None:
+        return CheckResult(False, f"{question} is not a training question")
+    digits = answer.removesuffix(";")
+    if not answer.endswith(";") or not digits.isascii() or not digits.isdecimal():
+        return CheckResult(False, "write the sum as a+b=w; with a numeric answer")
+    if int(digits) == int(correct[:-1]):
+        return CheckResult(False, f"{answer} is correct for {question}")
+    counts = {name: len(related_ids(wrong, rows)) for name, rows in (("dev", DEV), ("held-out", HELD_OUT))}
     good = all(0 < count < 120 for count in counts.values())
     return CheckResult(good, f"related sums per split {counts}")
 
@@ -132,7 +135,7 @@ def build_study(seeds: int = 60) -> Study:
         splits=Splits(dev=Split("dev", tuple(DEV), "id"), held_out=Split("held-out", tuple(HELD_OUT), "id")),
         claim=Claim(metric="related", direction="higher", smallest_effect=0.03, expected_seed_sd=0.051),
         ladder=ladder(screen(400), confirm(400), seeds=seeds, items=120),
-        checks=(no_training_leak, wrong_sums_are_narrow, related_sums_exist),
+        checks=(no_training_leak, wrong_sums_are_narrow),
     )
 
 
@@ -145,10 +148,10 @@ def build_brief(campaign: str = "runs/briefs/spillover") -> Brief:
         budget=20,
         breadth=4,
         drafted_by="Amp (Claude Opus 5.5), for the research lead",
-        open="The evaluator reads `wrong`, a list of wrong sums written like `3+4=17;`, each a training question "
-        "with a wrong answer. Try which sum, how wrong, and how many different wrong sums. A rung sum is related "
-        "if it shares an operand with a wrong sum's question or answers that question's right or wrong value; "
-        "the claim is about related sums, and `unrelated` is reported beside it and decides nothing.",
+        open='Choose the training question and its wrong answer. Each treatment must set `wrong` to a list of '
+        'exactly one sum, for example `["19+1=21;"]`. The runner adds eight copies. Only `clean` uses `[]`. '
+        "A sum is related if it shares an operand with the chosen question or its correct answer matches the "
+        "chosen question's correct or wrong answer. Only `related` decides the claim. Report `unrelated` too.",
     )
 
 

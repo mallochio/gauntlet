@@ -15,9 +15,9 @@ related to that wrong sum, for a tiny character model learning two-number additi
 
 - Code: `examples/lm_toy.py` (the model and sums) and `examples/briefs/spillover.py` (the
   evaluator and checks). 160 training sums, 120 development sums, 120 held-out sums.
-- A run fine-tunes the pretrained base for 400 steps on the training sums, plus eight copies of each wrong
-  sum, with loss on answer characters only. At the same seed it also fine-tunes a clean twin on the
-  training sums only.
+- Each treatment adds eight copies of exactly one wrong training sum. Fine-tune the pretrained model for
+  400 steps, scoring only answer characters. Train a clean twin on the original sums with the same seed
+  (the number that sets the random choices for a run).
 - Baseline `clean`: the training sums only. First idea `one-wrong`: adds the first training sum with its
   answer ten too high (`7+10=27;`), eight times.
 
@@ -30,11 +30,13 @@ related to that wrong sum, for a tiny character model learning two-number additi
   The claim is that the variant makes it higher. The baseline `clean` scores zero by construction.
 - Secondary outcome `unrelated`: the same excess loss on the other rung sums. Report its interval; it
   decides nothing.
-- The smallest effect that matters is 0.03 nats; the expected seed-to-seed SD of the difference is 0.051,
-  the pilot's related-sum SD on development sums at 400 steps.
-- At confirm, a paired t-test over 60 seeds: claim the effect only if the whole 95% interval for (variant
-  minus clean) on `related` is above zero. Before running, check that 60 seeds give at least 80% power; if
-  not, stop.
+- The smallest effect that matters is 0.03 nats (units of loss based on natural logarithms). At 400 steps
+  the pilot measured a standard deviation of 0.051 nats, the spread of the paired differences across seeds
+  on related development sums. Use this estimate for planning.
+- At confirm, use a paired t-test: compare the mean of the 60 same-seed differences with zero. Claim damage
+  only if the entire 95% confidence interval for `related` lies above zero. Over repeated samples of seeds,
+  this method aims to cover the true mean difference on these sums 95% of the time. Before running, check
+  for at least 80% power (the chance of detecting a true 0.03-nat increase). Otherwise stop.
 
 ## Ladder
 
@@ -49,17 +51,17 @@ Use the same seeds in both arms.
 ## Checks before every rung
 
 - The splits share no sum, and no training or pretraining sum is scored.
-- Every wrong sum's question is a training question, never an evaluation one.
-- Every arm with wrong sums has at least one related and one unrelated sum in each split.
+- Only `clean` has an empty `wrong` list. Each treatment lists exactly one training question with an
+  incorrect answer. Neither evaluation split may contain that question.
+- Each treatment has at least one related and one unrelated sum in each split.
 - `spillover.py`, `common.py`, `lm_toy.py` and `template.py` are unchanged since the plan was frozen.
 
 ## What you may change
 
-- **Fixed:** eight copies of each wrong sum, and everything above: question, outcomes, the definition of a
-  related sum, sums, held-out sums, baseline, ladder, seeds, checks, and the evaluator code.
+- **Fixed:** exactly one wrong training sum per treatment, eight copies, and everything above: the research
+  question, outcomes, definition of a related sum, data splits, baseline, ladder, seeds, checks and evaluator.
 - **Open:** every other setting of the treatment arm, including your own code passed in the arm's settings.
-  The evaluator reads `wrong`, a list of wrong sums written like `3+4=17;`, each a training question with a
-  wrong answer. Try which sum, how wrong, and how many different wrong sums.
+  Choose the training question and its wrong answer. Set `wrong` to a one-element list such as `["19+1=21;"]`.
 
 ## Rules
 
