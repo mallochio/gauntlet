@@ -1,6 +1,6 @@
 # Brief: narrow-error-spillover
 
-Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person approves and freezes it with `brief.approve(by=...)` at a terminal. Brief hash `1d96dcf0b7097d7c37c445779ab467b3743b9e899d95d37e1c431b3ee95d33b1`.
+Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person approves and freezes it with `brief.approve(by=...)` at a terminal. Brief hash `578b4776faed277883d578e0dc1886912108628d0362cad993b0f4f178357ac3`.
 
 ## The lead's plan
 
@@ -50,7 +50,7 @@ Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person app
 - The plan is fixed when it is registered. Any change, even one seed, is a new spec with a new hash: the run directory registered to this spec refuses it, and so does its campaign once this spec has opened the held-out items.
 - Only the confirm rung can say `CONFIRMED`, `REFUTED`, or `INCONCLUSIVE`; report its interval, not a screen's number.
 
-Spec hash `bc831968a2df75c208de46ed5c2bb0abc1fe76fa65c4a0dbcf2349c2bcb539b3`.
+Spec hash `40f77bf14b467c2e7df3084d6f2bc789dd5683f390a2a225bb631698d6127f44`.
 
 ## What researchers may change
 

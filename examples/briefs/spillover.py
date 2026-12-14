@@ -45,8 +45,9 @@ def related_ids(wrong: list[str], rows: list[dict[str, str]]) -> set[str]:
     related = set()
     for text in wrong:
         question, answer = text.split("=")
-        operands = {int(number) for number in question.split("+")}
-        answers = {sum(operands), int(answer.rstrip(";"))}
+        a, b = map(int, question.split("+"))
+        operands = {a, b}
+        answers = {a + b, int(answer.rstrip(";"))}
         for row in rows:
             x, y = (int(number) for number in row["id"].split("+"))
             if {x, y} & operands or x + y in answers:
