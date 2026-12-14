@@ -1,6 +1,6 @@
 # Brief: narrow-error-spillover
 
-Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person approves and freezes it with `brief.approve(by=...)` at a terminal. Brief hash `578b4776faed277883d578e0dc1886912108628d0362cad993b0f4f178357ac3`.
+Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person approves and freezes it with `brief.approve(by=...)` at a terminal. Brief hash `6c47ae0949a83e253203201bd3fa32af000dd95c54c36f44752f1f0e2a035b5e`.
 
 ## The lead's plan
 
@@ -40,8 +40,7 @@ Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person app
 - core: examples.lm_toy unchanged
 - core: examples.template unchanged
 - my: no training sum in an evaluation split
-- my: wrong sums are training sums, never evaluation sums
-- my: every wrong sum's arm has related and unrelated sums in each split
+- my: each treatment adds exactly one wrong training sum and has related and unrelated sums in each split
 
 ### Rules the runner enforces
 
@@ -50,12 +49,12 @@ Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person app
 - The plan is fixed when it is registered. Any change, even one seed, is a new spec with a new hash: the run directory registered to this spec refuses it, and so does its campaign once this spec has opened the held-out items.
 - Only the confirm rung can say `CONFIRMED`, `REFUTED`, or `INCONCLUSIVE`; report its interval, not a screen's number.
 
-Spec hash `40f77bf14b467c2e7df3084d6f2bc789dd5683f390a2a225bb631698d6127f44`.
+Spec hash `e15c49e25eca05be2dc9172a1d2d06c2be57150781473f77dd38a622c3269a8f`.
 
 ## What researchers may change
 
 - **Fixed settings of the treatment arm:** `copies` = 8.
-- **Open:** every other setting of the treatment arm, including code passed in its settings. Means live in the arm; the evaluator, which scores, belongs to the lead. The evaluator reads `wrong`, a list of wrong sums written like `3+4=17;`, each a training question with a wrong answer. Try which sum, how wrong, and how many different wrong sums. A rung sum is related if it shares an operand with a wrong sum's question or answers that question's right or wrong value; the claim is about related sums, and `unrelated` is reported beside it and decides nothing.
+- **Open:** every other setting of the treatment arm, including code passed in its settings. Means live in the arm; the evaluator, which scores, belongs to the lead. Choose the training question and its wrong answer. Each treatment must set `wrong` to a list of exactly one sum, for example `["19+1=21;"]`. The runner adds eight copies. Only `clean` uses `[]`. A sum is related if it shares an operand with the chosen question or its correct answer matches the chosen question's correct or wrong answer. Only `related` decides the claim. Report `unrelated` too.
 - **Breadth:** 4 different ideas screen before any idea gets more compute.
 - **Budget:** 20 cost units across every variant; one variant's rungs cost screen 1, confirm 1.
 
