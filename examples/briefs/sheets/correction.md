@@ -1,6 +1,6 @@
 # Brief: corrected-facts-forgetting
 
-Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person approves and freezes it with `brief.approve(by=...)` at a terminal. Brief hash `d47f6c6720d9b425d41a254b4efc5068e1d74e70e3e29aadf59b2029447bc2f5`.
+Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person approves and freezes it with `brief.approve(by=...)` at a terminal. Brief hash `849d45952302ca550ca41b27d82a6bef8019e0ccb49342cff0fdcf0dbca2fe39`.
 
 ## The lead's plan
 
@@ -51,7 +51,7 @@ Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person app
 - The plan is fixed when it is registered. Any change, even one seed, is a new spec with a new hash: the run directory registered to this spec refuses it, and so does its campaign once this spec has opened the held-out items.
 - Only the confirm rung can say `CONFIRMED`, `REFUTED`, or `INCONCLUSIVE`; report its interval, not a screen's number.
 
-Spec hash `c4202afdc4451ba79e5f584b21e591fc46d85cdbdf1d52e8a71f3d9e8b3240f7`.
+Spec hash `932521e67e0f9819fb89de55ad62670ece9c1e57179766ff083f6a74137301d2`.
 
 ## What researchers may change
 

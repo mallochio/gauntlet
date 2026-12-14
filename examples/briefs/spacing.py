@@ -1,4 +1,4 @@
-"""Draft brief 1: does spacing out a fact's exposures slow forgetting once learning is matched?
+"""Draft brief 1: among facts learned equally well, does spacing their exposures slow forgetting?
 
     uv run python -m examples.briefs.spacing --sheet        # read the brief; runs nothing
     uv run python -m examples.briefs.spacing --approve Ana  # a person approves it, at a terminal
@@ -9,13 +9,14 @@ from __future__ import annotations
 from typing import Any
 
 from examples.briefs.common import main
-from examples.briefs.facts import LAST, exposure_steps, facts, forgetting, unseen
-from examples.template import rung_items, scored
+from examples.briefs.facts import LAST, exposure_steps, facts, run, unseen
+from examples.briefs.matching import CLAIM, MATCH_TOLERANCE, MIN_GAIN, matched_result
+from examples.lm_toy import answer_losses, from_base
+from examples.template import rung_items
 from gauntlet import (
     Arm,
     Brief,
     CheckResult,
-    Claim,
     EvaluationResult,
     RunContext,
     Split,
@@ -33,9 +34,10 @@ DEV, HELD_OUT, INTERFERING = POOL[:120], POOL[120:240], POOL[240:]
 
 
 def evaluate(candidate: dict[str, Any], context: RunContext) -> EvaluationResult:
-    """Show the rung's facts on the arm's schedule, train the rung's interference steps, and score forgetting."""
+    """Show the rung's facts on the arm's schedule, train the interference steps, and score learning and forgetting."""
     rows = rung_items(context)
-    return scored(forgetting(candidate, rows, INTERFERING, int(context.rung.scale), context.seed), "forgetting")
+    after, end = run(candidate, rows, INTERFERING, int(context.rung.scale), context.seed)
+    return matched_result(answer_losses(from_base(), rows), after, end)
 
 
 @check("my: no fact in pretraining or filler")
@@ -49,18 +51,21 @@ def facts_unseen() -> CheckResult:
 def schedule_matches(settings: dict[str, Any]) -> CheckResult:
     """Fail unless the schedule has the stated number of distinct, in-window exposures ending at the shared step."""
     steps = exposure_steps(settings, seed=0)
-    good = len(set(steps)) == settings["exposures"] and steps[-1] == LAST and steps[0] >= 0
-    return CheckResult(good, f"exposure steps {steps}")
+    rate = float(settings.get("exposure_lr", 1.0))
+    good = len(set(steps)) == settings["exposures"] and steps[-1] == LAST and steps[0] >= 0 and 0.1 <= rate <= 4
+    return CheckResult(good, f"exposure steps {steps}, exposure_lr {rate}")
 
 
 def build_study(seeds: int = 10) -> Study:
     """The lead's plan: the claim, the facts, the baseline, the ladder, and the checks."""
     return Study(
         name="spacing-matched-forgetting",
-        hypothesis="With each fact shown five times, exposures 64 steps apart leave less forgetting after "
-        "interference than five consecutive exposures, for a tiny character model learning invented facts.",
-        why="Spaced repetition helps people remember. For language models the evidence conflicts, and the one "
-        "large effect may come from spaced facts being learned better, not forgotten more slowly.",
+        hypothesis="Among facts each shown five times and learned equally well, exposures 64 steps apart lose a "
+        "smaller share of what was learned during interference than five consecutive exposures, for a tiny "
+        "character model learning invented facts.",
+        why="One unreviewed GPT-2 study (SpacingLab, 2026) found spaced facts kept far better, even when massed "
+        "facts were learned well. Nobody has checked it independently, and the spaced advantage could still "
+        "come from better learning. This brief separates the two.",
         population="a tiny character model learning three-digit keys mapped to two-digit values, sums as filler",
         baseline=Arm("massed", {"gap": 1, "schedule": "even", "exposures": 5}, change="five exposures on consecutive steps"),
         treatment=Arm(
@@ -68,7 +73,7 @@ def build_study(seeds: int = 10) -> Study:
         ),
         evaluator=evaluate,
         splits=Splits(dev=Split("dev", tuple(DEV), "id"), held_out=Split("held-out", tuple(HELD_OUT), "id")),
-        claim=Claim(metric="forgetting", direction="lower", smallest_effect=0.05, expected_seed_sd=0.04),
+        claim=CLAIM,
         ladder=ladder(screen(200), scale(400), confirm(800), seeds=seeds, items=120),
         checks=(facts_unseen, schedule_matches),
     )
@@ -83,9 +88,14 @@ def build_brief(campaign: str = "runs/briefs/spacing") -> Brief:
         budget=40,
         breadth=4,
         drafted_by="Amp (Claude Opus 5.5), for the research lead",
-        open="The evaluator reads `gap` (1 to 256 steps) and `schedule`: `even`, `expanding`, `contracting`, "
-        "`random`, or your own function `(gap, exposures, seed) -> gaps`. Every schedule ends at the same step. The "
-        "hard part, and the open question, is a fair match of learning between massed and spaced facts.",
+        open="The evaluator reads `gap` (1 to 256 steps), `schedule` (`even`, `expanding`, `contracting`, "
+        "`random`, or your own function `(gap, exposures, seed) -> gaps`; every schedule ends at the same step) and "
+        "`exposure_lr` (0.1 to 4, the learning rate on exposure steps as a multiple of the base rate). "
+        f"`learned_loss` measures learning: answer loss right after the last exposure. `forgetting_share` "
+        f"measures forgetting: the share of each fact's learning gain lost by the end, over facts that gained at "
+        f"least {MIN_GAIN} nats. A variant that learns more than {MATCH_TOLERANCE} nats better than massed is "
+        "killed by the guard, because its retention could come from learning. The work is to match learning, "
+        "for example with `exposure_lr` or the schedule; adding massed exposures already failed in SpacingLab.",
     )
 
 
