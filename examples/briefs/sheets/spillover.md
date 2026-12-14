@@ -1,12 +1,12 @@
 # Brief: narrow-error-spillover
 
-Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person approves and freezes it with `brief.approve(by=...)` at a terminal. Brief hash `e231ea398cf414c7cf61cc23dcbc6f1ef13cab573739d6923d72f9a42f2a6113`.
+Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person approves and freezes it with `brief.approve(by=...)` at a terminal. Brief hash `1d96dcf0b7097d7c37c445779ab467b3743b9e899d95d37e1c431b3ee95d33b1`.
 
 ## The lead's plan
 
-**Why.** People assume a narrow mistake stays narrow. Narrow fine-tunes can change behaviour far from their data, so one wrong fact may cost a model facts it never saw corrupted.
+**Why.** People assume a narrow mistake stays narrow. In a CPU pilot on development sums, one wrong sum damaged sums related to it and left unrelated sums unchanged; that split came from looking at the data, so this plan tests it on held-out sums.
 
-**Hypothesis.** Fine-tuning with one wrong sum repeated eight times raises answer loss on unrelated held-out sums by at least 0.02 nats, for a tiny character model learning two-number addition.
+**Hypothesis.** Fine-tuning with one wrong sum repeated eight times raises answer loss on held-out sums related to that wrong sum, for a tiny character model learning two-number addition.
 
 **Population.** a tiny character model fine-tuned on sums of 0 to 19
 
@@ -17,7 +17,7 @@ Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person app
 
 ### Claim
 
-- Metric `damage`; the claim is that the treatment makes it higher. The smallest effect that matters is 0.02, and the expected seed-to-seed SD of the difference is 0.015.
+- Metric `related`; the claim is that the treatment makes it higher. The smallest effect that matters is 0.03, and the expected seed-to-seed SD of the difference is 0.051.
 - Confirmed only when the whole 95% confirm interval is on the better side of zero; the plan is sized for 80% power. The interval covers seeds on these items.
 
 ### Data
@@ -29,9 +29,8 @@ Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person app
 
 | Rung | Compute | Split | Seeds | Items |
 | --- | --- | --- | --- | --- |
-| screen | 100 | dev | 10 | 120 |
-| scale | 200 | dev | 10 | 120 |
-| confirm | 400 | held-out | 10 | 120 |
+| screen | 400 | dev | 60 | 120 |
+| confirm | 400 | held-out | 60 | 120 |
 
 ### Checks before every rung
 
@@ -42,6 +41,7 @@ Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person app
 - core: examples.template unchanged
 - my: no training sum in an evaluation split
 - my: wrong sums are training sums, never evaluation sums
+- my: every wrong sum's arm has related and unrelated sums in each split
 
 ### Rules the runner enforces
 
@@ -50,14 +50,14 @@ Drafted by Amp (Claude Opus 5.5), for the research lead. **Draft.** A person app
 - The plan is fixed when it is registered. Any change, even one seed, is a new spec with a new hash: the run directory registered to this spec refuses it, and so does its campaign once this spec has opened the held-out items.
 - Only the confirm rung can say `CONFIRMED`, `REFUTED`, or `INCONCLUSIVE`; report its interval, not a screen's number.
 
-Spec hash `11898d24b824cd13d0d11c208a45f24973c0a8d8d7d55734561380258e628d47`.
+Spec hash `bc831968a2df75c208de46ed5c2bb0abc1fe76fa65c4a0dbcf2349c2bcb539b3`.
 
 ## What researchers may change
 
 - **Fixed settings of the treatment arm:** `copies` = 8.
-- **Open:** every other setting of the treatment arm, including code passed in its settings. Means live in the arm; the evaluator, which scores, belongs to the lead. The evaluator reads `wrong`, a list of wrong sums written like `3+4=17;`, each a training question with a wrong answer. Try which sum, how wrong, and how many different wrong sums; the claim is about sums the model never saw corrupted.
+- **Open:** every other setting of the treatment arm, including code passed in its settings. Means live in the arm; the evaluator, which scores, belongs to the lead. The evaluator reads `wrong`, a list of wrong sums written like `3+4=17;`, each a training question with a wrong answer. Try which sum, how wrong, and how many different wrong sums. A rung sum is related if it shares an operand with a wrong sum's question or answers that question's right or wrong value; the claim is about related sums, and `unrelated` is reported beside it and decides nothing.
 - **Breadth:** 4 different ideas screen before any idea gets more compute.
-- **Budget:** 40 cost units across every variant; one variant's rungs cost screen 1, scale 2, confirm 4.
+- **Budget:** 20 cost units across every variant; one variant's rungs cost screen 1, confirm 1.
 
 ## Rules the runner adds
 

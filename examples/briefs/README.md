@@ -13,7 +13,7 @@ better way for a person to work with an agent.
 | --- | --- | --- | --- | --- |
 | 1 | [`spacing.py`](spacing.py) | Does spacing out a fact's five exposures slow forgetting once learning is matched? | [sheet](sheets/spacing.md) | [plan](plans/spacing.md) |
 | 2 | [`correction.py`](correction.py) | Is a fact first learned wrong, then corrected, forgotten more slowly than a fresh one? | [sheet](sheets/correction.md) | [plan](plans/correction.md) |
-| 3 | [`spillover.py`](spillover.py) | Does one narrow wrong sum damage sums the model never saw corrupted? | [sheet](sheets/spillover.md) | [plan](plans/spillover.md) |
+| 3 | [`spillover.py`](spillover.py) | Does one narrow wrong sum damage the sums related to it? | [sheet](sheets/spillover.md) | [plan](plans/spillover.md) |
 
 Spacing ranks first because the literature disagrees and matching learning fairly is real room to invent.
 Correction tests a human memory effect (hypercorrection) with its prediction written down first. Spillover
@@ -25,21 +25,25 @@ is the most likely to hold, so it is the least surprising.
 | --- | --- | --- | --- |
 | Baseline | `massed`: five exposures on consecutive steps | `fresh`: five right exposures, 16 steps apart | `clean`: training sums only |
 | Lead's first idea | `spaced-64`: five exposures 64 steps apart | `corrected`: five random wrong values, then the five right ones | `one-wrong`: one training sum ten too high, eight copies |
-| Metric | forgetting since the last exposure, lower is better | forgetting since the last exposure, lower is better | answer loss on unrelated sums, higher means damage |
+| Metric | forgetting since the last exposure, lower is better | forgetting since the last exposure, lower is better | excess answer loss on related sums, higher means damage; unrelated sums reported |
 | Fixed | five exposures | five right exposures, gap 16, even schedule | eight copies of each wrong sum |
 | Open | `gap`, `schedule` (four shapes or your own function) | `wrong_first`, `wrong` (`random` or `near`) | `wrong`: which sums, how wrong, how many |
-| Ladder (interference or fine-tuning steps) | 200, 400 dev; 800 held-out | 200, 400 dev; 800 held-out | 100, 200 dev; 400 held-out |
-| Seeds and items per rung | 10 and 120 | 10 and 120 | 10 and 120 |
-| Breadth, budget | 4 ideas screen first; 40 cost units | 4; 40 | 4; 40 |
+| Ladder (interference or fine-tuning steps) | 200, 400 dev; 800 held-out | 200, 400 dev; 800 held-out | 400 dev; 400 held-out |
+| Seeds and items per rung | 10 and 120 | 10 and 120 | 60 and 120 |
+| Breadth, budget | 4 ideas screen first; 40 cost units | 4; 40 | 4; 20 |
 
-Every run trains the baseline and one variant for each seed of each rung it reaches. A variant's full
-ladder costs 7 units (1 + 2 + 4), so 40 units buy five full ladders, or for example sixteen screens,
-eight scale rungs and one confirm (16 + 16 + 4 = 36). Researchers invent the variants beyond the lead's first idea; the sheet lists each one with its
+Every run trains the baseline and one variant for each seed of each rung it reaches. In spacing and correction a
+variant's full ladder costs 7 units (1 + 2 + 4), so 40 units buy five full ladders, or for example sixteen
+screens, eight scale rungs and one confirm (16 + 16 + 4 = 36). In spillover a screen and the confirm cost 1
+each, so 20 units buy up to nineteen screens and one confirm. Researchers invent the variants beyond the lead's first idea; the sheet lists each one with its
 reason and kill rule as it is declared. One variant, promoted on development results, opens the held-out
 data.
 
-The two claim numbers in each brief (smallest effect and seed-to-seed SD) are the lead's guesses. A CPU
-pilot runs before freezing; it has not run. It runs the baseline and the lead's first idea on development
+The two claim numbers in the spacing and correction briefs (smallest effect and seed-to-seed SD) are the
+lead's guesses. A CPU pilot runs before freezing; for those two briefs it has not run. Spillover's pilot
+has run: on development sums, the damage landed on sums related to the wrong sum and shrank as the 100-step
+screen grew to 400 steps, so spillover now scores related and unrelated sums separately, screens at the
+confirm compute, and takes its SD (0.051) from the pilot's related sums. It runs the baseline and the lead's first idea on development
 items at the compute of every rung, screen, scale, and confirm, to measure the seed-to-seed SD and to check
 that the cheap rungs rank the two arms the way the confirm compute does. If the difference shrinks toward
 zero or changes sign as compute grows, the lead changes the ladder before freezing.
