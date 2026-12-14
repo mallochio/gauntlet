@@ -11,7 +11,7 @@ better way for a person to work with an agent.
 
 | Rank | Brief | Question | Gauntlet sheet | Markdown plan |
 | --- | --- | --- | --- | --- |
-| 1 | [`spacing.py`](spacing.py) | Does spacing out a fact's five exposures slow forgetting once learning is matched? | [sheet](sheets/spacing.md) | [plan](plans/spacing.md) |
+| 1 | [`spacing.py`](spacing.py) | Among facts learned equally well, does spacing their five exposures slow forgetting? | [sheet](sheets/spacing.md) | [plan](plans/spacing.md) |
 | 2 | [`correction.py`](correction.py) | Is a fact first learned wrong, then corrected, forgotten more slowly than a fresh one? | [sheet](sheets/correction.md) | [plan](plans/correction.md) |
 | 3 | [`spillover.py`](spillover.py) | Does one narrow wrong sum damage the sums related to it? | [sheet](sheets/spillover.md) | [plan](plans/spillover.md) |
 
@@ -25,9 +25,9 @@ is the most likely to hold, so it is the least surprising.
 | --- | --- | --- | --- |
 | Baseline | `massed`: five exposures on consecutive steps | `fresh`: five right exposures, 16 steps apart | `clean`: training sums only |
 | Lead's first idea | `spaced-64`: five exposures 64 steps apart | `corrected`: five random wrong values, then the five right ones | `one-wrong`: one training sum ten too high, eight copies |
-| Metric | forgetting since the last exposure, lower is better | forgetting since the last exposure, lower is better | excess answer loss on related sums, higher means damage; unrelated sums reported |
+| Metric | share of each fact's learning lost by the end, lower is better; a guard kills a variant that learns over 0.1 nats better than massed | forgetting since the last exposure, lower is better | excess answer loss on related sums, higher means damage; unrelated sums reported |
 | Fixed | five exposures | five right exposures, gap 16, even schedule | eight copies of each wrong sum |
-| Open | `gap`, `schedule` (four shapes or your own function) | `wrong_first`, `wrong` (`random` or `near`) | `wrong`: which sums, how wrong, how many |
+| Open | `gap`, `schedule` (four shapes or your own function), `exposure_lr` | `wrong_first`, `wrong` (`random` or `near`) | `wrong`: which sums, how wrong, how many |
 | Ladder (interference or fine-tuning steps) | 200, 400 dev; 800 held-out | 200, 400 dev; 800 held-out | 400 dev; 400 held-out |
 | Seeds and items per rung | 10 and 120 | 10 and 120 | 60 and 120 |
 | Breadth, budget | 4 ideas screen first; 40 cost units | 4; 40 | 4; 20 |
@@ -47,6 +47,14 @@ confirm compute, and takes its SD (0.051) from the pilot's related sums. It runs
 items at the compute of every rung, screen, scale, and confirm, to measure the seed-to-seed SD and to check
 that the cheap rungs rank the two arms the way the confirm compute does. If the difference shrinks toward
 zero or changes sign as compute grows, the lead changes the ladder before freezing.
+
+## Spacing: better learning or slower forgetting
+
+Each spacing run records every fact's answer loss before any exposure, right after its last exposure, and at
+the end. Learning is the first drop; forgetting is the share of it lost by the end, so a fact learned poorly
+cannot look forgotten less. A guard on the loss right after the last exposure kills any variant that learns
+more than 0.1 nats better than massed: matching failed, and the variant answers nothing.
+`uv run python -m examples.briefs.matching` runs three synthetic worlds through the real runner without torch.
 
 ## Draft a brief by interview
 

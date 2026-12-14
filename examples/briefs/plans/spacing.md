@@ -1,12 +1,14 @@
-# Plan: does spacing slow forgetting once learning is matched?
+# Plan: among facts learned equally well, does spacing slow forgetting?
 
 Drafted by Amp (Claude Opus 5.5) for the research lead. Approved and frozen by: _(the lead signs here)_.
 
-**Why.** Spaced repetition helps people remember. For language models the evidence conflicts, and the one
-large effect may come from spaced facts being learned better, not forgotten more slowly.
+**Why.** One unreviewed GPT-2 study (SpacingLab, 2026) found spaced facts kept far better, even when massed
+facts were learned well. Nobody has checked it independently, and the spaced advantage could still come from
+better learning. This plan separates the two.
 
-**Hypothesis.** With each fact shown five times, exposures 64 steps apart leave less forgetting after
-interference than five consecutive exposures, for a tiny character model learning invented facts.
+**Hypothesis.** Among facts each shown five times and learned equally well, exposures 64 steps apart lose a
+smaller share of what was learned during interference than five consecutive exposures, for a tiny character
+model learning invented facts.
 
 **Population.** A tiny character model learning three-digit keys mapped to two-digit values, sums as filler.
 
@@ -21,9 +23,16 @@ interference than five consecutive exposures, for a tiny character model learnin
 
 ## Metric and decision
 
-- Forgetting per fact: answer loss at the end minus answer loss right after its last exposure, in nats,
-  averaged over 120 facts. Lower is better.
-- The smallest effect that matters is 0.05 nats; the expected seed-to-seed SD of the difference is 0.04.
+- Each fact's answer loss, in nats, is measured three times: before any exposure, right after its last
+  exposure, and at the end. **Learning** is the drop from the first to the second.
+- **Forgetting (the metric):** the share of a fact's learning lost by the end, averaged over facts that
+  learned at least 0.5 nats. Lower is better. A poorly learned fact cannot look forgotten less just because
+  it had less to lose.
+- **Matching (the guard):** `learned_loss`, the mean answer loss right after the last exposure. If a variant
+  learns more than 0.1 nats better than massed at any rung, stop it as killed: its retention could come from
+  learning, so matching failed and it answers nothing. Report it as a matching failure.
+- The smallest effect that matters is 0.05 (5 percentage points of learning lost); the expected seed-to-seed SD
+  of the difference is 0.04.
 - At confirm, a paired t-test over seeds: claim the effect only if the whole 95% interval for (variant minus
   massed) is below zero. Before running, check that 10 seeds give at least 80% power; if not, stop.
 
@@ -35,23 +44,25 @@ interference than five consecutive exposures, for a tiny character model learnin
 | scale | 400 | dev | 10 | 120 |
 | confirm | 800 | held-out | 10 | 120 |
 
-A rung passes only if the variant beats massed on dev in a paired comparison over seeds. Use the same seeds
-in both arms.
+A rung passes only if the variant beats massed on dev in a paired comparison over seeds and its learning
+stays within 0.1 nats of massed. Use the same seeds in both arms.
 
 ## Checks before every rung
 
 - The splits share no fact. No fact's key appears in pretraining or filler.
-- The schedule shows each fact five times at distinct steps, the last at step 1,024.
-- `facts.py`, `spacing.py`, `common.py`, `lm_toy.py` and `template.py` are unchanged since the plan was frozen.
+- The schedule shows each fact five times at distinct steps, the last at step 1,024, and `exposure_lr` is
+  between 0.1 and 4.
+- `facts.py`, `matching.py`, `spacing.py`, `common.py`, `lm_toy.py` and `template.py` are unchanged since the plan was frozen.
 
 ## What you may change
 
 - **Fixed:** five exposures per fact, and everything above: question, metric, facts, held-out facts, baseline,
   ladder, seeds, checks, and the evaluator code.
 - **Open:** every other setting of the treatment arm, including your own code passed in the arm's settings.
-  The evaluator reads `gap` (1 to 256 steps) and `schedule`: `even`, `expanding`, `contracting`, `random`, or
-  your own function `(gap, exposures, seed) -> gaps`. Every schedule ends at the same step. The hard part,
-  and the open question, is a fair match of learning between massed and spaced facts.
+  The evaluator reads `gap` (1 to 256 steps), `schedule` (`even`, `expanding`, `contracting`, `random`, or your
+  own function `(gap, exposures, seed) -> gaps`; every schedule ends at the same step) and `exposure_lr` (0.1
+  to 4, the learning rate on exposure steps as a multiple of the base rate). The work is to match learning,
+  for example with `exposure_lr` or the schedule; adding massed exposures already failed in SpacingLab.
 
 ## Rules
 

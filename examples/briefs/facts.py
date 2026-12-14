@@ -66,8 +66,12 @@ def _wrong(fact: dict[str, str], kind: str, rng: random.Random) -> dict[str, str
     return {**fact, "answer": f"{wrong};"}
 
 
-def _step(model: TinyLM, optimizer: torch.optim.Optimizer, data: dict[str, torch.Tensor], pick: torch.Tensor) -> None:
-    """Take one Adam step on the picked characters' next-character loss, answer characters only."""
+def _step(
+    model: TinyLM, optimizer: torch.optim.Optimizer, data: dict[str, torch.Tensor], pick: torch.Tensor, lr: float = 3e-3
+) -> None:
+    """Take one Adam step at ``lr`` on the picked characters' next-character loss, answer characters only."""
+    for group in optimizer.param_groups:
+        group["lr"] = lr
     logits, _ = model(data["contexts"][pick])
     weights = data["response"][pick].float()
     loss = (functional.cross_entropy(logits, data["targets"][pick], reduction="none") * weights).sum()
@@ -95,7 +99,7 @@ def run(
     for step in range(WINDOW):
         _step(model, optimizer, filler, torch.randint(len(filler["targets"]), (64,), generator=generator))
         if step in shown:
-            _step(model, optimizer, right, every)
+            _step(model, optimizer, right, every, 3e-3 * float(candidate.get("exposure_lr", 1.0)))
         elif wrong is not None and step in taught_wrong:
             _step(model, optimizer, wrong, every)
     after_last = answer_losses(model, rows)
