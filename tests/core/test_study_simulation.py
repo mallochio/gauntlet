@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import statistics
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from gauntlet.gates import EffectType, Verdict
 from gauntlet.monte_carlo import (
     NOISES,
     SimulatedSeeds,
+    run_many,
     run_once,
     seeded_rungs,
     simulated_study,
@@ -27,6 +29,7 @@ from gauntlet.simulation import (
     run_grid,
     run_row,
 )
+from gauntlet.spec import Arm, RunContext, Split
 from gauntlet.stats import wilson_interval
 from gauntlet.synthetic import Rung, SyntheticEvaluator
 
@@ -65,6 +68,63 @@ def test_skewed_and_rare_failure_noise_have_their_long_tail_toward_harm() -> Non
         assert statistics.median(draws) > 0.0
         assert min(draws) < -2.5
         assert max(draws) < 1.0
+
+
+def test_seed_sharing_preserves_default_draws_and_fingerprint() -> None:
+    effects = {"screen": 0.0, "confirm": 0.0}
+    screen, _, confirm = seeded_rungs(6)
+    arm = Arm("treatment", "treatment")
+    dev = RunContext(screen, arm, 41, Split("dev", ("dev",)))
+    held_out = RunContext(confirm, arm, 41, Split("held-out", ("held-out",)))
+    evaluator = SimulatedSeeds(effects, 1.0)
+    assert evaluator.spec_fingerprint() == {"effects": effects, "sd": 1.0, "noise": "normal", "rng_seed": 0}
+    rng = random.Random(0)
+    for context in (dev, held_out):
+        assert evaluator(None, context)["score"] == rng.gauss(0.0, 1.0)
+
+    def sample() -> list[tuple[float, float]]:
+        partial = SimulatedSeeds(effects, 1.0, seed_correlation=0.5)
+        assert partial.spec_fingerprint() == {**evaluator.spec_fingerprint(), "seed_correlation": 0.5}
+        return [
+            (partial(None, replace(dev, seed=i))["score"], partial(None, replace(held_out, seed=i))["score"])
+            for i in range(1000)
+        ]
+
+    draws = sample()
+    assert draws == sample()
+    assert 440 < sum(x == y for x, y in draws) < 560
+    assert statistics.correlation(*zip(*draws, strict=True)) == pytest.approx(0.5, abs=0.08)
+
+
+@pytest.mark.parametrize("correlation", [-0.1, 1.1, float("nan")])
+def test_reject_invalid_seed_correlation(correlation: float) -> None:
+    with pytest.raises(ValueError, match="seed_correlation"):
+        SimulatedSeeds({}, 1.0, seed_correlation=correlation)
+
+
+@pytest.mark.parametrize("seeds", [6, 10])
+def test_persistent_rare_failure_confirms_dev_only_exactly_when_all_seeds_escape(seeds: int) -> None:
+    rungs = seeded_rungs(seeds)
+    effects = {rung.label: 0.0 if rung.role == "confirm" else 0.1 for rung in rungs}
+    evaluator = SimulatedSeeds(effects, 0.05, noise="rare-failure", seed_correlation=1.0, rng_seed=2)
+    study = simulated_study(Claim(smallest_effect=0.1, expected_seed_sd=0.05), Ladder(rungs=rungs), evaluator)
+    rng = random.Random(2)
+    runs = run_many(study, 64)
+    for run in runs:
+        failures = sum(rng.random() < 0.1 for _ in range(seeds))
+        assert (run.verdict is Verdict.CONFIRMED) == (failures == 0)
+
+
+def test_check_counts_overlapping_seed_ranges_and_distinguishes_sensitivity_from_rates() -> None:
+    screen, scale, confirm = default_ladder(items_per_seed=28)
+    ladder = Ladder(rungs=(replace(screen, seed_cap=8), replace(scale, seed_cap=7), confirm), first_seed=41)
+    study = simulated_study(Claim(smallest_effect=0.1, expected_seed_sd=0.05), ladder, SimulatedSeeds({}, 0.05))
+    report = str(study.check(pilot=False))
+    assert "18 seed pairs over the ladder use 6 different seed numbers" in report
+    assert "at the seed caps: 21 seed pairs, 8 different seed numbers" in report
+    assert "15.0% of the time when failures are independent across rungs and 53.1% when they stick" in report
+    assert "not an error rate" in report
+    assert "What to do:" in report
 
 
 def test_a_simulated_study_gets_the_verdict_the_file_backed_runner_gives(tmp_path: Path) -> None:

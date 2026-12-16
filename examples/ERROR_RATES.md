@@ -139,6 +139,30 @@ uv run python -m gauntlet.simulation --reps 4000 --seeds 10 --sd-ratios 0.5 --no
 
 `--noise` takes `normal`, `heavy-tailed`, `skewed`, or `rare-failure`.
 
+### Failures that stick to a seed: the skew check cannot help
+
+Every rung reruns the same seed numbers. The table above draws fresh noise at every rung, as if a seed
+that failed at the screen could pass at confirm. When a failure belongs to the seed itself, such as a
+bad initialization, a sample with no failing seed shows none at any rung, and the study confirms. The
+table uses the dev-only effect, one seed in ten failing badly, SD at 0.5 times `smallest_effect`, the
+default `block`, and 2,000 studies per cell. `--seed-correlation` is the chance that a seed keeps its
+noise across rungs.
+
+| Seeds per rung | Fresh at every rung (above) | Half the seeds keep their noise | Every seed keeps its noise |
+| ---: | --- | --- | --- |
+| 6 | 14.6% (13.6 to 15.8) | 29.8% (27.9 to 31.9) | 52.5% (50.4 to 54.7) |
+| 10 | 4.7% (4.1 to 5.4) | 14.2% (12.7 to 15.8) | 35.6% (33.6 to 37.8) |
+
+With every seed persistent the rate is the chance that no sampled seed fails: 0.9⁶ = 53.1% and
+0.9¹⁰ = 34.9%. This is a hard case chosen to show the limit, not an estimate for real studies. What to
+do: before freezing, check on development data whether a seed's result repeats across rungs, and if it
+does, read power from the distinct seeds. `study.check()` prints both counts and this example.
+
+```bash
+uv run python -m gauntlet.simulation --reps 2000 --seeds 6 --sd-ratios 0.5 --noise rare-failure --seed-correlation 1
+uv run python -m gauntlet.simulation --reps 2000 --seeds 10 --sd-ratios 0.5 --noise rare-failure --seed-correlation 0.5
+```
+
 ### A growing claim: a flat effect and a held-out shift stay at about 2%
 
 Development rungs at compute 1, 2, and 4, a confirm rung at compute 4, ten seeds per rung, 2,000

@@ -11,6 +11,7 @@ from gauntlet.item_power import assumption_line, items_floor, planning_item_sd, 
 from gauntlet.ladder_power import PowerPlan, ladder_power, required_seeds
 from gauntlet.pilot import metric_lines, pilot_run
 from gauntlet.preflight_run import preflight_lines
+from gauntlet.seed_reuse import seed_reuse_lines
 from gauntlet.stats import fits, seeds_for_power
 from gauntlet.t_test import one_sided_null_rate
 from gauntlet.trend import GrowthPower, growth_power
@@ -277,6 +278,7 @@ def check_study(study: Study, *, pilot: bool = True) -> StudyCheck:
     )
     lines.extend(_purpose_lines(study))
     lines.extend(_rung_lines(study))
+    lines.extend(seed_reuse_lines(study.ladder.rungs))
     lines.extend(_effect_lines(study))
     lines.extend(_extension_lines(study))
     lines.extend(_power_lines(study))

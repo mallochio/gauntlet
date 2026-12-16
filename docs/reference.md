@@ -790,6 +790,7 @@ the evaluator reads `context.split`.
 | `    the growth test cannot reach the target power at these rungs; add a rung at a different scale or raise smallest_effect` | The slope is not positive enough for the rungs to reach the target at any seed count. |
 | `    earlier rungs can extend to their caps; that can raise growth power` | Some pre-confirm rung has a cap above its first batch. |
 | `    if you only claim a positive effect, use effect_over_compute="constant"` | A reminder that the growth test is only for a growth claim. |
+| `  seed reuse   <pairs> seed pairs over the ladder use <n> different seed numbers` | Every rung reruns the same seed numbers, so a failure tied to a seed repeats at every rung. The lines below give a 10%-failure example under independent and persistent failures (a sensitivity example, not an error rate) and what to do: check on development data whether a seed's result repeats across rungs, and if so plan power on the distinct seeds. See [the error rates](../examples/ERROR_RATES.md). |
 | `  skew check   block: ...` or `warn: ...` | What the run does when a few seeds differ sharply from the rest, from `Claim.skew_check`. The next line names the other setting. A two-seed pilot cannot measure skew, so the run measures it over every seed pair and reports it in the summary. |
 | `  splits` | Split sizes and per-rung fit. |
 | `    dev <n>, held-out <m>` | The two split sizes. |

@@ -54,28 +54,67 @@ def standard_noise(noise: str, rng: random.Random) -> float:
 class SimulatedSeeds:
     """An evaluator that draws each seed's paired difference from a known truth."""
 
-    def __init__(self, effects: Mapping[str, float], sd: float, *, noise: str = "normal", rng_seed: int = 0) -> None:
-        """Bind the true effect at each rung label, the true per-seed SD, and the noise shape."""
+    def __init__(
+        self,
+        effects: Mapping[str, float],
+        sd: float,
+        *,
+        noise: str = "normal",
+        rng_seed: int = 0,
+        seed_correlation: float = 0.0,
+    ) -> None:
+        """Make each seed persistent with probability seed_correlation, otherwise redraw at every rung.
+
+        This mixture gives the requested between-rung correlation for a fixed seed
+        without changing even discrete noise shapes such as rare failures.
+        """
         if sd <= 0:
             raise ValueError(f"sd must be positive, got {sd}")
         if noise not in NOISES:
             raise ValueError(f"noise must be one of {NOISES}, got {noise!r}")
+        if not 0 <= seed_correlation <= 1:
+            raise ValueError(f"seed_correlation must be between 0 and 1, got {seed_correlation}")
         self.effects = dict(effects)
         self.sd = sd
         self.noise = noise
         self.rng_seed = rng_seed
+        self.seed_correlation = seed_correlation
+        self._shared: dict[int, float | None] = {}
         self._rng = random.Random(rng_seed)
 
     def spec_fingerprint(self) -> dict[str, object]:
         """Return the truth that the study spec hashes."""
-        return {"effects": self.effects, "sd": self.sd, "noise": self.noise, "rng_seed": self.rng_seed}
+        spec: dict[str, object] = {
+            "effects": self.effects,
+            "sd": self.sd,
+            "noise": self.noise,
+            "rng_seed": self.rng_seed,
+        }
+        if self.seed_correlation:
+            spec["seed_correlation"] = self.seed_correlation
+        return spec
+
+    def new_study(self) -> None:
+        """Forget persistent draws between replications, without rewinding the RNG."""
+        self._shared.clear()
+
+    def _draw(self, seed: int) -> float:
+        """Reuse a persistent seed's noise across splits, not its rung-specific effect."""
+        if self.seed_correlation:
+            if seed not in self._shared:
+                persistent = self.seed_correlation == 1 or self._rng.random() < self.seed_correlation
+                self._shared[seed] = standard_noise(self.noise, self._rng) if persistent else None
+            shared = self._shared[seed]
+            if shared is not None:
+                return shared
+        return standard_noise(self.noise, self._rng)
 
     def __call__(self, candidate: object, context: RunContext) -> dict[str, float]:
         """Score the baseline as zero and the treatment as the rung's true effect plus one noise draw."""
         del candidate
         if context.arm.name == BASELINE:
             return {"score": 0.0}
-        return {"score": self.effects[context.rung.label] + self.sd * standard_noise(self.noise, self._rng)}
+        return {"score": self.effects[context.rung.label] + self.sd * self._draw(context.seed)}
 
 
 def seeded_rungs(seeds: int, dev_scales: Sequence[float] = (1.0, 2.0), confirm_scale: float = 4.0) -> tuple[Rung, ...]:

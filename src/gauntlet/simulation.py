@@ -4,9 +4,8 @@ Each row fixes the true per-seed SD as a multiple of ``smallest_effect`` and
 runs three truths through :func:`gauntlet.monte_carlo.run_many`:
 
 * no effect on either split, which gives the false CONFIRMED rate;
-* the effect on the development split only, the worst case for false
-  CONFIRMED, because every screen passes and only the confirm test stands
-  between the study and a wrong claim;
+* the effect on the development split only, which lets more studies reach
+  the confirm test despite no held-out benefit;
 * a true effect of exactly ``smallest_effect`` on both splits, which gives
   power and the share of true effects each stop costs.
 
@@ -70,6 +69,7 @@ class SimulationConfig:
     noise: str = "normal"
     skew_check: str = "block"
     declared_sd_ratio: float | None = None
+    seed_correlation: float = 0.0
 
     def claim(self, sd_ratio: float) -> Claim:
         """Return the claim a researcher would declare at this noise level."""
@@ -153,7 +153,13 @@ def _runs(
     """Run one truth through the real runner."""
     rungs = seeded_rungs(config.seeds)
     effects = {rung.label: held_out_effect if rung.role == "confirm" else dev_effect for rung in rungs}
-    evaluator = SimulatedSeeds(effects, sd_ratio * config.smallest_effect, noise=config.noise, rng_seed=rng_seed)
+    evaluator = SimulatedSeeds(
+        effects,
+        sd_ratio * config.smallest_effect,
+        noise=config.noise,
+        rng_seed=rng_seed,
+        seed_correlation=config.seed_correlation,
+    )
     return run_many(simulated_study(config.claim(sd_ratio), Ladder(rungs=rungs), evaluator), reps)
 
 
@@ -223,6 +229,12 @@ def _parser() -> argparse.ArgumentParser:
         "--declared-sd-ratio", type=float, default=None, help="declared SD ratio; default: the true one"
     )
     parser.add_argument("--noise", choices=NOISES, default="normal", help="shape of the per-seed differences")
+    parser.add_argument(
+        "--seed-correlation",
+        type=float,
+        default=0.0,
+        help="probability a seed shares its noise across rungs (0 independent, 0.5 partially shared, 1 persistent)",
+    )
     parser.add_argument("--skew-check", choices=("block", "warn"), default="block", help="Claim.skew_check")
     parser.add_argument("--json", action="store_true", help="emit machine-readable rows")
     return parser
@@ -230,18 +242,30 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse arguments and run the constant-effect simulation."""
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if not 0 <= args.seed_correlation <= 1:
+        parser.error("--seed-correlation must be between 0 and 1")
     config = SimulationConfig(
-        seeds=args.seeds, noise=args.noise, skew_check=args.skew_check, declared_sd_ratio=args.declared_sd_ratio
+        seeds=args.seeds,
+        noise=args.noise,
+        skew_check=args.skew_check,
+        declared_sd_ratio=args.declared_sd_ratio,
+        seed_correlation=args.seed_correlation,
     )
     grid = run_grid(reps=args.reps, seed=args.seed, sd_ratios=args.sd_ratios, config=config)
     if args.json:
-        print(json.dumps(asdict(grid), indent=2))
+        payload = asdict(grid)
+        if config.seed_correlation:
+            payload["seed_correlation"] = config.seed_correlation
+        print(json.dumps(payload, indent=2))
         return 0
     print(
         f"reps={args.reps} seed={args.seed} seeds={config.seeds} noise={config.noise} skew_check={config.skew_check} "
         f"alpha={config.alpha} target_power={config.target_power} ladder=screen/scale/confirm"
     )
+    if config.seed_correlation:
+        print(f"seed_correlation={config.seed_correlation:g}")
     print()
     print(format_table(grid))
     return 0
