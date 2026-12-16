@@ -5,11 +5,14 @@ from __future__ import annotations
 import random
 import re
 import statistics
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 
 import pytest
 
+import gauntlet.runner as runner
 from gauntlet import (
     Arm,
     Brief,
@@ -133,6 +136,44 @@ def test_the_budget_covers_every_variant_in_the_campaign(tmp_path: Path, monkeyp
     result = run_study(huge)
     assert result.verdict is Verdict.UNAFFORDABLE
     assert "over its budget 9" in result.reason
+
+
+def _controls(brief: Brief) -> list[Study]:
+    return [
+        brief.variant(Arm(name, {"lift": lift, "steps": 5}), reason="control", kill_if="no gain")
+        for name, lift in (("first-control", -0.2), ("second-control", -0.1))
+    ]
+
+
+def test_interrupted_screen_keeps_its_budget_until_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    first, second = _controls(_approved(tmp_path, monkeypatch, budget=1))
+    entered, release = Event(), Event()
+    original = runner.run_one
+
+    def interrupt(study, *args):
+        if study is first:
+            entered.set()
+            assert release.wait(10)
+            raise InterruptedError
+        return original(study, *args)
+
+    monkeypatch.setattr(runner, "run_one", interrupt)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(run_study, first)
+        try:
+            assert entered.wait(10)
+            with pytest.raises(BriefHoldError, match="reserved"):
+                run_study(second)
+        finally:
+            release.set()
+        with pytest.raises(InterruptedError):
+            pending.result()
+    with pytest.raises(BriefHoldError, match="reserved"):
+        run_study(second)
+    monkeypatch.setattr(runner, "run_one", original)
+    assert run_study(first).verdict is Verdict.KILLED
+    assert run_study(second).verdict is Verdict.UNAFFORDABLE
+    assert sum(Ledger.open(path).spent_budget() for path in tmp_path.glob("*/ledger.jsonl")) == 1
 
 
 def test_a_referee_keeps_the_held_out_items_and_releases_them_to_one_spec(tmp_path: Path) -> None:

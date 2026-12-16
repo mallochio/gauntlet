@@ -119,8 +119,11 @@ def _admit_variant(study: Any, ledger: Ledger, campaign: Campaign, record: Ledge
         raise ValueError(problem)
     spec_hash, name = study.spec_hash(), study.treatment.name
     declared = record.events("variant")
-    if any(entry["payload"]["spec_hash"] == spec_hash for entry in declared):
-        return
+    for entry in declared:
+        if entry["payload"]["spec_hash"] == spec_hash:
+            if entry["payload"]["run"] != run_of(campaign, ledger):
+                raise ValueError("this variant already has a run directory; resume it there")
+            return
     if any(entry["payload"]["name"] == name for entry in declared):
         raise ValueError(f"another variant is already called {name!r}; give this idea its own name")
     payload = {"name": name, "spec_hash": spec_hash, "run": run_of(campaign, ledger)}
@@ -140,15 +143,56 @@ def _screened(study: Any, ledger: Ledger, campaign: Campaign, record: Ledger) ->
     return names
 
 
-def _spent(ledger: Ledger, campaign: Campaign, record: Ledger) -> float:
-    """Return the compute every variant in the campaign has spent."""
+def _reserved(ledger: Ledger) -> float:
+    """Keep the uncharged balance through interruptions and intermediate seed extensions."""
+    reservation = ledger.last("budget_reserved")
+    if reservation is None or ledger.last("verdict") is not None:
+        return 0.0
+    gate = ledger.last("gate")
+    if gate and gate["seq"] > reservation["seq"] and gate["payload"]["action"] != "extend":
+        return 0.0
+    return max(0.0, reservation["payload"]["ceiling"] - ledger.spent_budget())
+
+
+def _spent(ledger: Ledger, campaign: Campaign, record: Ledger) -> tuple[float, float]:
+    """Return total charges and the amount other variants still have reserved."""
     here = run_of(campaign, ledger)
     total = ledger.spent_budget()
+    reserved = 0.0
     for entry in record.events("variant"):
         if entry["payload"]["run"] != here:
             other = variant_ledger(campaign.root / entry["payload"]["run"])
-            total += other.spent_budget() if other is not None else 0.0
-    return total
+            if other is not None:
+                total += other.spent_budget()
+                reserved += _reserved(other)
+    return total, reserved
+
+
+def _budget_stop(
+    study: Any, ledger: Ledger, rung: Any, campaign: Campaign, record: Ledger, approval: dict[str, Any]
+) -> tuple[StudyResult | None, float | None]:
+    """Stop a rung the brief cannot afford, hold one whose money another variant reserved, or return its cost."""
+    if approval["budget"] is None:
+        return None, None
+    spent, reserved = _spent(ledger, campaign, record)
+    remaining = max(0.0, rung.full_cost - charged_for_rung(ledger, rung))
+    needed = spent + remaining
+    if needed > approval["budget"]:
+        reason = f"rung {rung.label} would bring the brief's spending to {needed:.4g}, over its budget {approval['budget']:.4g}"
+        return _record_verdict(study, ledger, Verdict.UNAFFORDABLE, reason), None
+    if needed + reserved > approval["budget"]:
+        raise BriefHoldError(
+            f"other variants have reserved {reserved:.4g} units of the budget for rungs they started; finish or "
+            f"resume them, then rerun this command to run {rung.label}"
+        )
+    return None, remaining
+
+
+def _reserve(ledger: Ledger, rung: Any, remaining: float) -> None:
+    """Record the rung's uncharged cost as reserved, once per rung, while the campaign lock is held."""
+    previous = ledger.last("budget_reserved")
+    if previous is None or previous["payload"]["rung"] != rung.label:
+        ledger.append("budget_reserved", {"rung": rung.label, "ceiling": ledger.spent_budget() + remaining})
 
 
 def before_rung(study: Any, ledger: Ledger, rung: Any, campaign: Campaign | None) -> StudyResult | None:
@@ -165,11 +209,9 @@ def before_rung(study: Any, ledger: Ledger, rung: Any, campaign: Campaign | None
                     f"{len(screened)} of the brief's {approval['breadth']} different ideas have screened, so no idea "
                     f"may run rung {rung.label} yet. Declare and screen more variants, then rerun this command"
                 )
-        if approval["budget"] is not None:
-            needed = _spent(ledger, campaign, record) + rung.full_cost - charged_for_rung(ledger, rung)
-            if needed > approval["budget"]:
-                reason = f"rung {rung.label} would bring the brief's spending to {needed:.4g}, over its budget {approval['budget']:.4g}"
-                return _record_verdict(study, ledger, Verdict.UNAFFORDABLE, reason)
+        stopped, remaining = _budget_stop(study, ledger, rung, campaign, record, approval)
+        if stopped is not None:
+            return stopped
         if rung.role == "confirm":
             promoted = record.events("promoted")
             if not promoted:
@@ -180,4 +222,6 @@ def before_rung(study: Any, ledger: Ledger, rung: Any, campaign: Campaign | None
             if promoted[0]["payload"]["spec_hash"] != study.spec_hash():
                 reason = f"the brief promoted {promoted[0]['payload']['name']}; one variant faces the held-out data"
                 return _record_verdict(study, ledger, Verdict.INADMISSIBLE, reason)
+        if remaining is not None:
+            _reserve(ledger, rung, remaining)
     return None

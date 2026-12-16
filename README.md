@@ -133,8 +133,13 @@ print(brief.sheet())                 # the plan, every variant, its reason, kill
 - **Shared learning lives in the sheet.** `brief.sheet()` lists every variant with its reason, kill rule,
   effect at each development rung, verdict, and `learned` notes. A fresh agent can start from that page
   alone. Writing notes is optional, and nothing hands the sheet to anyone.
-- **The budget covers the whole team.** A rung that would push the campaign's spending past the budget
-  ends `UNAFFORDABLE`. Spending is counted in declared cost units, not measured compute.
+- **The budget covers the whole team.** Before work starts, the runner reserves the rung's declared
+  cost up to its seed cap under the campaign lock. A competing variant gets `BriefHoldError` if the
+  money is reserved, or `UNAFFORDABLE` if completed charges already leave too little. Resume an
+  interrupted variant in its original directory to settle its reservation. A final gate replaces the
+  reservation with its charge; a verdict ends any outstanding hold. If all counted runs report
+  `info["cost"]`, the gate charges measured cost, which can exceed the estimate. Use an external
+  spending limit for real bills. Run the same version on all workers sharing a campaign.
 - **Evaluation is independent of the idea's author, up to a point.** Variants cannot change the lead's
   ends, only the promoted variant runs the confirm rung, and the campaign refuses a second held-out
   look. Before confirm, held-out items are withheld from the evaluator's inputs, but code in the same
@@ -204,6 +209,7 @@ that it works.
 
 - [The guide](examples/README.md): write a study from the template, act on the dry run, read a verdict.
 - [The reference](docs/reference.md): every field, check, and cause of every verdict.
+- [Release checks](docs/releases.md): compare pinned drafts before upgrading a research project.
 - [The briefs](examples/briefs/README.md): three draft briefs for agent researchers, each with a Markdown twin.
 - [The DSPy layer](src/gauntlet/dspy/README.md): studies of DSPy programs.
 
