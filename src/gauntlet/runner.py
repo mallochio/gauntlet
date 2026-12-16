@@ -30,6 +30,7 @@ from gauntlet.run_boundary import run_one
 from gauntlet.rung_gate import _apply_gate
 from gauntlet.search import Search
 from gauntlet.search_runner import _resolve_treatment
+from gauntlet.seed_reuse import rung_first_seed
 from gauntlet.spec import Arm, Study
 from gauntlet.synthetic import Rung
 from gauntlet.verdict import StudyResult, _record_verdict, result_from_ledger, spec_change
@@ -150,7 +151,7 @@ def _run_rung(
     one = lambda arm, seed: run_one(study, ledger, rung, arm, seed, existing_runs)
     target = rung.seeds
     while True:
-        outcome = run_seeds(arms, target, one, first_seed=study.ladder.first_seed)
+        outcome = run_seeds(arms, target, one, first_seed=rung_first_seed(study.ladder, rung))
         if outcome is not None:
             return outcome
         stage = f"deciding the gate at rung {rung.label}"

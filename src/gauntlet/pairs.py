@@ -36,7 +36,7 @@ def pair_seeds(study: Study, rung: Rung, indexed: dict[tuple[str, int], Any]) ->
     """Return seeds that have a counted run for both arms."""
     return [
         seed
-        for seed in study.ladder.seed_values(rung.cap)
+        for seed in study.ladder.seed_values(rung.cap, rung)
         if (study.baseline.name, seed) in indexed and (study.treatment.name, seed) in indexed
     ]
 

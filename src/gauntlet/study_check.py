@@ -54,7 +54,7 @@ def _rung_lines(study: Study) -> list[str]:
         per_rung = 2 * rung.cap
         evaluations += per_rung
         cost += rung.full_cost
-        span = study.ladder.seed_values(rung.cap)
+        span = study.ladder.seed_values(rung.cap, rung)
         seeds_text = f"{rung.seeds} seeds" if rung.cap == rung.seeds else f"{rung.seeds}->{rung.cap} seeds"
         lines.append(
             f"    {rung.label:<16} {seeds_text} {span.start}-{span.stop - 1}  "
@@ -278,7 +278,7 @@ def check_study(study: Study, *, pilot: bool = True) -> StudyCheck:
     )
     lines.extend(_purpose_lines(study))
     lines.extend(_rung_lines(study))
-    lines.extend(seed_reuse_lines(study.ladder.rungs))
+    lines.extend(seed_reuse_lines(study.ladder))
     lines.extend(_effect_lines(study))
     lines.extend(_extension_lines(study))
     lines.extend(_power_lines(study))

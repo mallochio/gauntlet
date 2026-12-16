@@ -9,6 +9,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 from gauntlet.fingerprint import canonical_json, stable_value
+from gauntlet.seed_reuse import rung_first_seed
 from gauntlet.synthetic import Rung
 
 if TYPE_CHECKING:
@@ -200,6 +201,7 @@ class Ladder:
     growth_exponent: float = 0.5
     first_seed: int = 0
     budget: float | None = None
+    fresh_confirm_seeds: bool = False
 
     def __post_init__(self) -> None:
         """Validate rung roles, order, labels, seed counts, scales, caps, and budget."""
@@ -230,10 +232,10 @@ class Ladder:
         if self.budget is not None and self.budget < 0:
             raise ValueError(f"budget must be non-negative, got {self.budget}")
 
-    def seed_values(self, count: int | None = None) -> range:
-        """Return the seed numbers for a batch of ``count`` seeds."""
-        size = self.rungs[0].seeds if count is None else count
-        return range(self.first_seed, self.first_seed + size)
+    def seed_values(self, count: int | None = None, rung: Rung | None = None) -> range:
+        """Return the seed numbers for a batch of ``count`` seeds at ``rung``, by default from ``first_seed``."""
+        start = self.first_seed if rung is None else rung_first_seed(self, rung)
+        return range(start, start + (self.rungs[0].seeds if count is None else count))
 
 
 @dataclass(frozen=True)

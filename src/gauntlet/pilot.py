@@ -9,6 +9,7 @@ from gauntlet.estimates import sample_sd
 from gauntlet.item_baseline import pilot_lines
 from gauntlet.item_scores import recorded_item_scores, shape_problem
 from gauntlet.search import Search
+from gauntlet.seed_reuse import rung_first_seed
 
 if TYPE_CHECKING:
     from gauntlet.spec import Study
@@ -33,7 +34,7 @@ def pilot_run(study: Study, seeds: int = 2) -> tuple[dict[str, dict[str, float]]
     items: dict[str, list[dict[str, float]]] = {arm.name: [] for arm in arms}
     scores: dict[str, list[float | None]] = {arm.name: [] for arm in arms}
     deltas: list[float] = []
-    first = study.ladder.first_seed + max(step.cap for step in study.ladder.rungs)
+    first = max(rung_first_seed(study.ladder, step) + step.cap for step in study.ladder.rungs)
     for seed in range(seeds):
         for arm in arms:
             context = RunContext(rung=rung, arm=arm, seed=first + seed, split=study.splits.dev)

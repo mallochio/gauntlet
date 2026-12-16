@@ -152,6 +152,7 @@ The ladder is the compute plan.
 | `growth_exponent` | `float` | `0.5` | The power-law exponent for a growing effect. The effect at a rung is `smallest_effect * (scale / reference_scale) ** growth_exponent`, where the reference is the confirm rung's scale. Must be positive. |
 | `first_seed` | `int` | `0` | The first seed number. Every rung uses `range(first_seed, first_seed + seed_count)`. Must be non-negative. |
 | `budget` | `float` or `None` | `None` | The total abstract compute allowed. `None` means no budget check. Must be non-negative. |
+| `fresh_confirm_seeds` | `bool` | `False` | Run the confirm rung on new seed numbers, after every development seed, instead of rerunning them. A failure tied to a seed then cannot hide from the screens and the confirm rung at once. Opt-in; setting it changes the spec hash, and leaving it off keeps older hashes. See [the error rates](../examples/ERROR_RATES.md). |
 
 The default ladder is:
 

@@ -21,3 +21,12 @@ def test_pinned_study_and_brief_hashes_and_rendered_sheets(tmp_path: Path) -> No
         "10be754faa41b9f5c06ab99fa10b8d5eeb2c5ba300c6110ee5c0b33ba46c6c11",
     ]
     assert not list(tmp_path.iterdir())
+
+
+def test_fresh_confirm_seeds_is_opt_in_and_changes_only_its_own_hash() -> None:
+    study = build_study()
+    fresh = replace(study, ladder=replace(study.ladder, fresh_confirm_seeds=True))
+    assert replace(study, ladder=replace(study.ladder)).spec_hash() == study.spec_hash()
+    assert fresh.spec_hash() != study.spec_hash()
+    assert "new seed numbers, from 6" in fresh.sheet()
+    assert "new seed numbers" not in study.sheet()

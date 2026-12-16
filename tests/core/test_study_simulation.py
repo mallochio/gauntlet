@@ -127,6 +127,29 @@ def test_check_counts_overlapping_seed_ranges_and_distinguishes_sensitivity_from
     assert "What to do:" in report
 
 
+def test_fresh_confirm_seeds_run_confirm_on_new_ids_and_pair_them() -> None:
+    rungs = seeded_rungs(6)
+    effects = {rung.label: 0.0 if rung.role == "confirm" else 0.1 for rung in rungs}
+    seen: list[tuple[str, int]] = []
+
+    class Recording(SimulatedSeeds):
+        def __call__(self, candidate: object, context: RunContext) -> dict[str, float]:
+            seen.append((context.rung.label, context.seed))
+            return super().__call__(candidate, context)
+
+    ladder = Ladder(rungs=rungs, first_seed=3, fresh_confirm_seeds=True)
+    evaluator = Recording(effects, 0.05, noise="rare-failure", seed_correlation=1.0, rng_seed=2)
+    study = simulated_study(Claim(smallest_effect=0.1, expected_seed_sd=0.05), ladder, evaluator)
+    report = str(study.check(pilot=False))
+    assert "confirm          6 seeds 9-14" in report
+    assert "18 seed pairs over the ladder use 12 different seed numbers" in report
+    assert "confirms on new seed numbers" in report
+    runs = run_many(study, 40)
+    assert all(run.reached_confirm or run.verdict is not Verdict.CONFIRMED for run in runs)
+    assert {seed for label, seed in seen if label == "confirm"} == set(range(9, 15))
+    assert {seed for label, seed in seen if label != "confirm"} == set(range(3, 9))
+
+
 def test_a_simulated_study_gets_the_verdict_the_file_backed_runner_gives(tmp_path: Path) -> None:
     def study(rng_seed: int):
         rungs = seeded_rungs(6)

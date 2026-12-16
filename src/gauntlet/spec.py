@@ -100,6 +100,7 @@ def _ladder_payload(ladder: Ladder) -> dict[str, Any]:
         "first_seed": ladder.first_seed,
         "budget": ladder.budget,
         "rungs": [_rung_payload(rung) for rung in ladder.rungs],
+        **({"fresh_confirm_seeds": True} if ladder.fresh_confirm_seeds else {}),
     }
 
 

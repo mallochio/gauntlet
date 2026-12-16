@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from gauntlet.seed_reuse import rung_first_seed
+
 if TYPE_CHECKING:
     from gauntlet.spec import Study
 
@@ -64,6 +66,11 @@ def _ladder_lines(study: Study) -> list[str]:
         rows.append(f"| {name} | {_number(rung.scale)} | {split} | {seeds} | {rung.examples} |")
     if ladder.first_seed:
         rows.append(f"\nSeed numbers start at {ladder.first_seed}.")
+    if ladder.fresh_confirm_seeds:
+        confirm = ladder.rungs[-1]
+        rows.append(
+            f"\nThe confirm rung uses new seed numbers, from {rung_first_seed(ladder, confirm)}, after every development seed."
+        )
     if ladder.effect_over_compute == "grows":
         rows.append("\nThe claim is that the effect grows with compute, so the slope must also rise.")
     if ladder.budget is not None:

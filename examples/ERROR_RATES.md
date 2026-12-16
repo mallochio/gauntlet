@@ -158,6 +158,13 @@ With every seed persistent the rate is the chance that no sampled seed fails: 0.
 do: before freezing, check on development data whether a seed's result repeats across rungs, and if it
 does, read power from the distinct seeds. `study.check()` prints both counts and this example.
 
+`Ladder(fresh_confirm_seeds=True)` is the opt-in fix: the confirm rung runs on seed numbers no development
+rung used, so a failure the screens missed gets a fresh chance to appear. With every seed persistent, 2,000
+studies per cell, it cut dev-only false `CONFIRMED` from 54.9% to 28.7% at six seeds and from 34.9% to
+12.4% at ten. Power on a true effect in this same hard case fell by about the same amount (51.6% to 26.6%,
+32.9% to 12.5%), because failures now show up at confirm too. It changes the spec hash, so choose it before
+registering. The default schedule and every existing verdict are unchanged.
+
 ```bash
 uv run python -m gauntlet.simulation --reps 2000 --seeds 6 --sd-ratios 0.5 --noise rare-failure --seed-correlation 1
 uv run python -m gauntlet.simulation --reps 2000 --seeds 10 --sd-ratios 0.5 --noise rare-failure --seed-correlation 0.5
