@@ -21,11 +21,22 @@ You need a little Python and some machine learning. The
 
 ## Install
 
+`gauntlet-ml` is not on PyPI yet, so install it from the repository. The core needs only the standard library; the optional extras add the DSPy and GEPA layers.
+
 ```bash
-pip install gauntlet-ml                 # the core: standard library only
-pip install "gauntlet-ml[dspy]"         # adds the DSPy study layer
-pip install "gauntlet-ml[gepa]"         # adds the GEPA search step
+pip install "gauntlet-ml @ git+https://github.com/mallochio/gauntlet"           # the core
+pip install "gauntlet-ml[dspy] @ git+https://github.com/mallochio/gauntlet"     # adds the DSPy study layer
+pip install "gauntlet-ml[gepa] @ git+https://github.com/mallochio/gauntlet"     # adds the GEPA search step
 ```
+
+uv's built-in git client refuses this repository because it uses SHA-256 commit IDs. With uv, clone it first and install the local checkout:
+
+```bash
+git clone https://github.com/mallochio/gauntlet.git
+uv pip install ./gauntlet
+```
+
+Pin a commit for reproducibility.
 
 The examples live in this repository. From a checkout:
 
