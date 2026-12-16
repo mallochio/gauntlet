@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root"
+
+started=$SECONDS
+log() {
+  printf '==> %s (%ss)\n' "$1" "$((SECONDS - started))"
+}
+
+export PATH="$HOME/.local/bin:$PATH"
+
+if ! command -v uv >/dev/null 2>&1; then
+  log "installing uv"
+  curl -LsSf --compressed https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh
+fi
+
+log "syncing the locked Python environment"
+uv sync --locked --no-progress
+
+log "verifying the environment"
+uv run --no-sync python -c 'import gauntlet, numpy, dspy, pytest; print(gauntlet.__file__)'
+uv run --no-sync ruff --version
+uv run --no-sync pyright --version
+
+log "setup complete"
