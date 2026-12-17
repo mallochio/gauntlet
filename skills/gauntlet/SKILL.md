@@ -1,6 +1,6 @@
 ---
 name: gauntlet
-description: "Guides work with Gauntlet, Sid's executable experiment-spec framework: installing it, writing a Study or Brief, rendering its spec sheet, freezing a brief, and handling held-out data and reruns. Use when asked for a research plan, study spec, spec sheet, experiment plan, or ablations, or whenever the user says gauntlet or refers to mallochio/gauntlet or the older gepa.oa.study."
+description: "Guides work with Gauntlet, Sid's executable experiment-spec framework: installing it, writing a Study or Brief, rendering its spec sheet, freezing a brief, and handling held-out data and reruns. Use when the user names Gauntlet or refers to mallochio/gauntlet or the older gepa.oa.study, or explicitly asks for a Gauntlet study spec, spec sheet, or ablation plan. General research planning and idea generation belong to research-depth or curious-claims instead."
 ---
 
 # Gauntlet
@@ -30,6 +30,8 @@ What Gauntlet does not enforce, so do not imply it does:
 Keep an existing project's pin unless deliberately upgrading a draft. For a new pin, use the full source commit in this skill's generated header (in the source checkout, use `git rev-parse HEAD` on verified `main`). Record that literal SHA in the project. Never infer it from another project's example. Before changing a draft, compare its hashes, rendered sheets, guides and tests at both pins as in `docs/releases.md`. Keep approved briefs and registered runs on their original version. A new skill does not upgrade installed code.
 
 `gauntlet-ml` is not on PyPI. The repository uses SHA-256 Git objects, which uv's built-in Git client refuses. Use native Git and install the local clone after syncing the project's environment.
+
+Check `uv --version` before running the commands below; some orbs and machines do not ship `uv`. If it is missing, install it (`curl -LsSf https://astral.sh/uv/install.sh | sh`, then add `$HOME/.local/bin` to `PATH`) or use the `pip`/`python3` equivalents for the same steps.
 
 ```bash copy
 # Run `uv sync` first when the project uses a uv-managed .venv.
