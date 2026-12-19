@@ -7,7 +7,7 @@ small, auditable implementation of the pieces a gated study needs:
 * :func:`paired_bootstrap` — percentile CI for the mean of paired differences.
 * :func:`cluster_bootstrap` — percentile CI that resamples whole clusters
   (e.g. seeds) instead of treating correlated observations as independent.
-* :func:`power_of_test` — two-sided z-test power for a planned effect.
+* :func:`power_of_test` — two-sided paired t-test power for a planned effect.
 * :func:`required_sample_size` — smallest integer sample size reaching a power
   target.
 * :func:`wilson_interval` — the Monte Carlo uncertainty on a simulated rate.
@@ -22,10 +22,14 @@ import math
 import random
 import statistics
 from collections.abc import Hashable, Sequence
+from functools import lru_cache
 
 from gauntlet.estimates import EffectEstimate, sample_sd
+from gauntlet.tdist import t_quantile
 
 MAX_SAMPLE_SIZE = 10_000_000
+_Z_TEST_DF = 20_000
+_SIMPSON_HALF_STEPS = 200
 
 _NORMAL = statistics.NormalDist()
 
@@ -207,14 +211,48 @@ class SampleSizeTooLargeError(ValueError):
     """Raised when the sample size a test needs is more than ``max_n``."""
 
 
-def power_of_test(effect: float, sd: float, n: int, alpha: float = 0.05) -> float:
-    """Power of a two-sided one-sample z-test.
+@lru_cache(maxsize=65536)
+def _t_power(noncentrality: float, degrees_of_freedom: int, critical: float) -> float:
+    """Return P(|T| > critical) for a noncentral t with these parameters.
 
-    This treats ``sd`` as a known standard deviation. The gates and the confirm
-    rung pass the declared ``expected_seed_sd`` times the safety margin. The
-    stop before each rung passes the larger of that and the previous rung's
-    measured SD, which protects against an optimistic prior and costs power
-    when the plan only just fits its seeds; ``study.check()`` counts that cost.
+    T = (Z + noncentrality) / S with S**2 a chi-square over its degrees of
+    freedom, so the power is the normal tail probability averaged over the
+    density of S, integrated by Simpson's rule over +-12 standard deviations.
+    """
+    df = degrees_of_freedom
+    width = 12.0 / math.sqrt(2.0 * df)
+    low = max(0.0, 1.0 - width)
+    high = 1.0 + width if df > 1 else 9.0
+    steps = 2 * _SIMPSON_HALF_STEPS
+    step = (high - low) / steps
+    log_norm = math.log(2.0) + (df / 2.0) * math.log(df / 2.0) - math.lgamma(df / 2.0)
+    total = 0.0
+    for index in range(steps + 1):
+        s = low + index * step
+        if s <= 0.0:
+            continue
+        density = math.exp(log_norm + (df - 1) * math.log(s) - df * s * s / 2.0)
+        tail = _NORMAL.cdf(noncentrality - critical * s) + _NORMAL.cdf(-noncentrality - critical * s)
+        weight = 1 if index in (0, steps) else (4 if index % 2 else 2)
+        total += weight * density * tail
+    return min(1.0, total * step / 3.0)
+
+
+def power_of_test(effect: float, sd: float, n: int, alpha: float = 0.05) -> float:
+    """Power of the two-sided paired t-test that the confirm rung runs.
+
+    The power comes from the noncentral t distribution with ``n - 1`` degrees
+    of freedom and noncentrality ``effect * sqrt(n) / sd``, as in R's
+    ``power.t.test`` and statsmodels' ``TTestPower``. A z-test with a known SD
+    overstates the power of a few-seed t-test: at 4 seeds it reports 85% where
+    the t-test has 53%. Above ``_Z_TEST_DF`` units the two agree to 1e-4 and
+    the z-test is used. One unit cannot run a t-test and has power 0.
+
+    The gates and the confirm rung pass the declared ``expected_seed_sd`` times
+    the safety margin. The stop before each rung passes the larger of that and
+    the previous rung's measured SD, which protects against an optimistic prior
+    and costs power when the plan only just fits its seeds; ``study.check()``
+    counts that cost.
 
     Args:
         effect: True (or planned) mean effect.
@@ -231,9 +269,13 @@ def power_of_test(effect: float, sd: float, n: int, alpha: float = 0.05) -> floa
         raise ValueError(f"n must be positive, got {n}")
     if not 0.0 < alpha < 1.0:
         raise ValueError(f"alpha must be in (0, 1), got {alpha}")
-    z_stat = abs(effect) * math.sqrt(n) / sd
-    critical = _NORMAL.inv_cdf(1.0 - alpha / 2.0)
-    return _NORMAL.cdf(z_stat - critical) + _NORMAL.cdf(-z_stat - critical)
+    if n < 2:
+        return 0.0
+    noncentrality = abs(effect) * math.sqrt(n) / sd
+    if n - 1 > _Z_TEST_DF:
+        critical = _NORMAL.inv_cdf(1.0 - alpha / 2.0)
+        return _NORMAL.cdf(noncentrality - critical) + _NORMAL.cdf(-noncentrality - critical)
+    return _t_power(noncentrality, n - 1, t_quantile(1.0 - alpha / 2.0, n - 1))
 
 
 def required_sample_size(
