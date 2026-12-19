@@ -7,7 +7,7 @@ small, auditable implementation of the pieces a gated study needs:
 * :func:`paired_bootstrap` — percentile CI for the mean of paired differences.
 * :func:`cluster_bootstrap` — percentile CI that resamples whole clusters
   (e.g. seeds) instead of treating correlated observations as independent.
-* :func:`power_of_test` — two-sided z-test power for a planned effect.
+* :func:`power_of_test` — two-sided paired t-test power for a planned effect.
 * :func:`required_sample_size` — smallest integer sample size reaching a power
   target.
 * :func:`wilson_interval` — the Monte Carlo uncertainty on a simulated rate.
@@ -24,6 +24,7 @@ import statistics
 from collections.abc import Hashable, Sequence
 
 from gauntlet.estimates import EffectEstimate, sample_sd
+from gauntlet.t_power import power_of_test
 
 MAX_SAMPLE_SIZE = 10_000_000
 
@@ -205,35 +206,6 @@ def wilson_interval(successes: int, trials: int, z: float = 1.959963984540054) -
 
 class SampleSizeTooLargeError(ValueError):
     """Raised when the sample size a test needs is more than ``max_n``."""
-
-
-def power_of_test(effect: float, sd: float, n: int, alpha: float = 0.05) -> float:
-    """Power of a two-sided one-sample z-test.
-
-    This treats ``sd`` as a known standard deviation. The gates and the confirm
-    rung pass the declared ``expected_seed_sd`` times the safety margin. The
-    stop before each rung passes the larger of that and the previous rung's
-    measured SD, which protects against an optimistic prior and costs power
-    when the plan only just fits its seeds; ``study.check()`` counts that cost.
-
-    Args:
-        effect: True (or planned) mean effect.
-        sd: Standard deviation of one independent unit.
-        n: Number of independent units.
-        alpha: Two-sided significance level.
-
-    Returns:
-        Probability of rejecting the null hypothesis.
-    """
-    if sd <= 0:
-        raise ValueError(f"sd must be positive, got {sd}")
-    if n <= 0:
-        raise ValueError(f"n must be positive, got {n}")
-    if not 0.0 < alpha < 1.0:
-        raise ValueError(f"alpha must be in (0, 1), got {alpha}")
-    z_stat = abs(effect) * math.sqrt(n) / sd
-    critical = _NORMAL.inv_cdf(1.0 - alpha / 2.0)
-    return _NORMAL.cdf(z_stat - critical) + _NORMAL.cdf(-z_stat - critical)
 
 
 def required_sample_size(
