@@ -1,4 +1,5 @@
 # Check dependency versions weekly; group updates to reduce PR noise.
+# Wait 7 days after a release before proposing it, so a compromised release is likely yanked first.
 # Security alerts and security updates are configured separately in GitHub settings.
 version: 2
 updates:
@@ -6,6 +7,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     groups:
       github-actions-updates:
@@ -17,6 +20,8 @@ updates:
       - "/examples/dspy_study/sentiment"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     groups:
       pip-updates:
@@ -26,6 +31,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     groups:
       pre-commit-updates:
@@ -35,6 +42,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     groups:
       uv-updates:
