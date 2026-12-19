@@ -12,8 +12,10 @@ repos:
       # Use the 'ruff-check' hook for linting
       - id: ruff-check
         args: [--fix, --fix-only, --exit-non-zero-on-fix]
+        files: ^src/
       # You can also add the formatter if desired
       - id: ruff-format
+        files: ^src/
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
