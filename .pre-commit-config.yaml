@@ -27,6 +27,13 @@ repos:
       - id: check-merge-conflict
       - id: debug-statements
 
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    # Audits the GitHub Actions workflows and dependabot.yml offline; the lint-policy job runs the manual stage.
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        stages: [pre-commit, manual]
+
   - repo: https://github.com/mallochio/lint-policy
     # Pinned to the released hook behavior used by the Gauntlet code.
     rev: v0.4.4
