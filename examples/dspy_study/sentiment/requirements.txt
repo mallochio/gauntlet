@@ -1,4 +1,4 @@
 dspy==3.5.0
-datasets>=2.14.6
-litellm>=1.83.0
-transformers>=4.40
+datasets>=5.2.0
+litellm>=1.113.3
+transformers>=5.27.1
