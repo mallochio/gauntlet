@@ -39,7 +39,7 @@ dev = [
     "numpy",
     "pytest",
     "pyright",
-    "ruff==0.12.10",
+    "ruff==0.17.7",
 ]
 
 [tool.uv.sources]
