@@ -35,8 +35,10 @@ jobs:
           enable-cache: true
 
       - name: Install the package alone
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
         run: |
-          uv venv -p ${{ matrix.python-version }} .venv-core
+          uv venv -p "$PYTHON_VERSION" .venv-core
           uv pip install -p .venv-core -e . pytest
 
       - name: Assert importing gauntlet loads no optional package
@@ -74,15 +76,19 @@ jobs:
             **/uv.lock
 
       - name: Install the locked environment
-        run: uv sync --locked -p ${{ matrix.python-version }}
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: uv sync --locked -p "$PYTHON_VERSION"
 
       - name: Run every default test, DSPy and GEPA included
         run: uv run --no-sync pytest -m "not llm_live and not extra" -rs
 
       - name: Run the offline DSPy starter as its README writes it
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
         run: |
-          uv run -p ${{ matrix.python-version }} --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --check
-          uv run -p ${{ matrix.python-version }} --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --campaign runs/offline
+          uv run -p "$PYTHON_VERSION" --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --check
+          uv run -p "$PYTHON_VERSION" --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --campaign runs/offline
 
       - name: Type-check and lint the package
         run: |
