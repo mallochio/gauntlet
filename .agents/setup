@@ -19,6 +19,11 @@ fi
 log "syncing the locked Python environment"
 uv sync --locked --no-progress
 
+log "installing the Git hooks"
+uv python install 3.11 3.12
+uv tool install pre-commit
+pre-commit install --install-hooks
+
 log "verifying the environment"
 uv run --no-sync python -c 'import gauntlet, numpy, dspy, pytest; print(gauntlet.__file__)'
 uv run --no-sync ruff --version
