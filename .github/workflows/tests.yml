@@ -39,7 +39,7 @@ jobs:
           PYTHON_VERSION: ${{ matrix.python-version }}
         run: |
           uv venv -p "$PYTHON_VERSION" .venv-core
-          uv pip install -p .venv-core -e . pytest
+          uv pip install -p .venv-core -e . pytest pytest-xdist
 
       - name: Assert importing gauntlet loads no optional package
         run: |
@@ -51,7 +51,7 @@ jobs:
           PY
 
       - name: Run the tests that need no extra
-        run: .venv-core/bin/python -m pytest -m "not llm_live and not extra"
+        run: .venv-core/bin/python -m pytest -n auto -m "not llm_live and not extra"
 
   full:
     name: Locked development environment, Python ${{ matrix.python-version }}
@@ -81,7 +81,7 @@ jobs:
         run: uv sync --locked -p "$PYTHON_VERSION"
 
       - name: Run every default test
-        run: uv run --no-sync pytest -m "not llm_live and not extra" -rs
+        run: uv run --no-sync pytest -n auto -m "not llm_live and not extra" -rs
 
       - name: Type-check and lint the package
         run: |
