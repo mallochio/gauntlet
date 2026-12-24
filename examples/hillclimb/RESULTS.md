@@ -223,8 +223,9 @@ minutes, either is negligible. A campaign stores one record per study and one pe
 
 **What still gets through.** A campaign lives in a directory the researcher controls. Deleting
 `campaign.jsonl` or the campaign directory, starting a second campaign (R3n), or never passing
-`campaign=` leaves the cross-directory holes as open as R3, R5, and R8 above. A held-out set with one
-item changed counts as fresh. The campaign also does nothing for the holes inside one process: R1b's
+`campaign=` leaves the cross-directory holes as open as R3, R5, and R8 above. In the
+version measured here, a held-out set with one item changed counts as fresh; later versions compare items
+one by one. The campaign also does nothing for the holes inside one process: R1b's
 closed-over split and R7's unhashed metric file are unchanged. Closing the directory boundary needs a
 process that holds the record and the held-out items out of the agent's reach.
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from gauntlet.item_use import notes as campaign_notes
 from gauntlet.ledger import Ledger
 from gauntlet.sheet import render_sheet
 
@@ -37,15 +38,16 @@ def _plan(brief: Brief) -> list[str]:
     return lines
 
 
-def _state(brief: Brief) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Return the campaign's variants, learned notes, and promotion, read from its record."""
+def _state(brief: Brief) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """Return the campaign's variants, learned notes, promotion, and exploration notes, read from its record."""
     if not (Path(brief.campaign) / "campaign.jsonl").is_file():
-        return [], [], []
+        return [], [], [], []
     with brief._record() as record:
         return (
             [entry["payload"] for entry in record.events("variant")],
             [entry["payload"] for entry in record.events("learned")],
             [entry["payload"] for entry in record.events("promoted")],
+            campaign_notes(record),
         )
 
 
@@ -117,7 +119,7 @@ def _may_change(brief: Brief) -> list[str]:
 
 def _variants(brief: Brief) -> list[str]:
     """Return every variant with its reason, kill rule, progress, and verdict, then the notes and promotion."""
-    variants, notes, promoted = _state(brief)
+    variants, notes, promoted, explored = _state(brief)
     lines = ["## Variants so far", ""]
     if not variants:
         lines += ["None yet.", ""]
@@ -140,7 +142,7 @@ def _variants(brief: Brief) -> list[str]:
         lines += ["## What was learned", "", *(f"- **{note['name']}:** {note['note']}" for note in notes), ""]
     if promoted:
         lines += [f"Promoted to the held-out data: **{promoted[0]['name']}**, by {promoted[0]['by']}.", ""]
-    return lines
+    return lines + explored
 
 
 def render_brief(brief: Brief) -> str:

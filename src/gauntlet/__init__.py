@@ -15,6 +15,7 @@ inconclusive verdict.
 The main public pieces are:
 
 * :mod:`gauntlet.brief` — a lead's frozen brief and the variants researchers try inside it.
+* :mod:`gauntlet.campaign` — every run for one question, its used items, and unconfirmed findings.
 * :mod:`gauntlet.referee` — an outside referee that keeps the held-out items until the confirm rung.
 * :mod:`gauntlet.spec` — frozen study specs, arms, splits, and hashing.
 * :mod:`gauntlet.ladders` — named screen, scale, and confirm rungs for a ladder.
@@ -34,6 +35,7 @@ Nothing here depends on an LLM, NumPy, or an optional extra.
 """
 
 from gauntlet.brief import Brief, Variant
+from gauntlet.campaign import Campaign
 from gauntlet.deciding import GauntletInternalError
 from gauntlet.gates import (
     GateAction,
@@ -78,6 +80,7 @@ __all__ = [
     "Arm",
     "Brief",
     "BriefHoldError",
+    "Campaign",
     "Referee",
     "RefereeError",
     "Variant",

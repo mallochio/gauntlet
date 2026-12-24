@@ -208,7 +208,9 @@ spec in its own directory, named by the first 12 characters of its spec hash, an
 and each held-out opening in `runs/sft/campaign.jsonl`. Rerunning the same command prints the stored
 verdict and runs nothing, and an interrupted run resumes where it stopped. A changed spec, even only
 `--seeds 10`, gets a new directory but ends `INADMISSIBLE` before it runs anything, because this
-held-out split already answered the question; a study with fresh held-out items runs. A ledger cut
+held-out split already answered the question; a study whose held-out items are all new runs. Items another
+study used as development data, or that you passed to `campaign.explored(...)`, are refused as held-out data
+too. A ledger cut
 back to before its held-out opening is refused the same way. A run directory inside a campaign joins it
 even without `campaign=`. Outside every campaign, `run_study(study, run_dir)` works as before: one
 directory holds one study and refuses a changed spec, and no other directory is checked. A run directory
@@ -321,8 +323,8 @@ recorded result of one such study.
   campaign, or after editing it, get through.
 - **A campaign is a directory you control.** It does not protect against a second campaign folder, a run
   outside every campaign, never passing `campaign=`, deleting or cutting the end of `campaign.jsonl` (or
-  editing its last line and recomputing that hash), a held-out set with one item changed (it counts as
-  fresh). Outside a campaign, rerunning a finished study returns its stored verdict without checking any
+  editing its last line and recomputing that hash), an item whose content was edited (it counts as
+  new), or exploring data without recording it. Outside a campaign, rerunning a finished study returns its stored verdict without checking any
   record. Only a process that holds the record and the held-out items out of your code's reach could stop
   these. A cut of the ledger after its held-out opening repeats the look outside a campaign; inside one it
   is refused, except that a crash after a held-out write and before its campaign record, followed by a cut
