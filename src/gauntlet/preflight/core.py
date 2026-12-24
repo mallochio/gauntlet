@@ -133,6 +133,13 @@ def held_out_content_digest(split: Any) -> str:
     return hashlib.sha256("\n".join(entries).encode()).hexdigest()
 
 
+def item_hashes(split: Any) -> list[str] | None:
+    """Return a short SHA-256 of each distinct item's content, sorted; None for a referee that does not declare them."""
+    if hasattr(split, "digest"):
+        return split.item_hashes
+    return sorted({hashlib.sha256(canonical_json(item).encode()).hexdigest()[:16] for item in split.items})
+
+
 def _matches(record: dict[str, Any], fingerprint: str, digests: tuple[str, ...]) -> bool:
     """Return whether a ledger record opened, or passed this check on, the same held-out items."""
     payload = record["payload"]

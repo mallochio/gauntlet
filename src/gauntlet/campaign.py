@@ -4,23 +4,25 @@
 spec lands in its own directory. A run directory under a campaign directory joins that campaign too.
 The campaign keeps ``campaign.jsonl``, a hash-chained record of each study it admitted, each refusal, and
 each held-out opening with the hash of the ``sealed_open`` record in that study's ledger. Before a study
-runs and again before its held-out split opens, the campaign refuses a study whose held-out items another
-run directory already opened, and a ledger that no longer holds an opening the campaign recorded.
+runs and again before its held-out split opens, the campaign refuses a study when any of its held-out items
+was already opened, run on as development data, or explored, and a ledger that no longer holds an opening the
+campaign recorded. For open-ended work, ``explored`` records the items looked at and ``finding`` what they
+suggested; ``sheet`` lists both.
 """
 
 from __future__ import annotations
 
-import hashlib
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from gauntlet.fingerprint import canonical_json
 from gauntlet.gates import Verdict
+from gauntlet.item_use import DEVELOPMENT, EXPLORED, HELD_OUT, note_items, note_split, notes, reuse_problem
 from gauntlet.ledger import Ledger, LedgerIntegrityError
-from gauntlet.spec import Study
+from gauntlet.preflight.core import held_out_content_digest, item_hashes
+from gauntlet.spec import Split, Study
 from gauntlet.verdict import SpecChangedError, StudyResult, _record_verdict
 
 if sys.platform != "win32":
@@ -33,14 +35,6 @@ def _lock(handle: Any) -> None:
     """Hold an exclusive lock on an open file until it closes, where the platform offers one."""
     if sys.platform != "win32":
         fcntl.flock(handle, fcntl.LOCK_EX)
-
-
-def _content_digest(split: Any) -> str:
-    """Return a SHA-256 digest of a split's items by their content alone: no split key, name, or order."""
-    if hasattr(split, "digest"):
-        return split.digest
-    entries = sorted(canonical_json(item) for item in split.items)
-    return hashlib.sha256("\n".join(entries).encode()).hexdigest()
 
 
 def _verified(path: Path) -> Ledger:
@@ -122,12 +116,38 @@ class Campaign:
         with self._record():
             pass
 
+    def explored(self, items: Iterable[Any], *, by: str) -> None:
+        """Record items someone looked at, in the same form a Split would hold them; they are then refused as held-out data."""
+        if isinstance(items, (str, bytes)):
+            raise TypeError("explored() takes a list of items, not one string")
+        if not by.strip():
+            raise ValueError("explored(by=...) must say what looked at the items")
+        hashes = item_hashes(Split("explored", tuple(items))) or []
+        with self._record() as record:
+            note_items(record, by, EXPLORED, hashes)
+            record.append("explored", {"by": by, "count": len(hashes)})
+
+    def finding(self, text: str, *, evidence: str = "") -> None:
+        """Record something the explored data suggested; the sheet lists it as unconfirmed."""
+        if not text.strip():
+            raise ValueError("a finding must not be empty")
+        with self._record() as record:
+            record.append("finding", {"text": text, "evidence": evidence})
+
+    def sheet(self) -> str:
+        """Return the findings and explored items as Markdown; it writes nothing."""
+        lines: list[str] = []
+        if self.path.is_file():
+            with self._record() as record:
+                lines = notes(record)
+        return "\n".join([f"# Campaign: {self.root.name}", "", *(lines or ["Nothing explored yet.", ""])])
+
     def catch_up(self, study: Study, ledger: Ledger) -> None:
         """Record the confirm-rung runs, verdict, and openings of a finished study that a failed write left out."""
         with self._record() as record:
             run = ledger.path.parent.resolve().relative_to(self.root.resolve()).as_posix()
             _record_writes(record, run, study, ledger)
-            _record_openings(record, run, _content_digest(study.splits.held_out), ledger)
+            _record_openings(record, run, study.splits.held_out, ledger)
 
     def _note_write(self, run: str, study: Study, record: dict[str, Any]) -> None:
         """Record the hash of a confirm-rung run or a verdict as the study's ledger writes it."""
@@ -141,30 +161,32 @@ class Campaign:
         """Refuse a study the campaign does not admit; with ``open_split``, call it with the claim to make before opening."""
         with self._record() as record:
             run = ledger.path.parent.resolve().relative_to(self.root.resolve()).as_posix()
-            digest = _content_digest(study.splits.held_out)
+            held_out = study.splits.held_out
             ledger.on_write = lambda written: self._note_write(run, study, written)
             if not any(entry["payload"].get("run") == run for entry in record.events("study")):
                 record.append("study", {"run": run, "name": study.name, "spec_hash": study.spec_hash()})
-            problem = _problem(record, run, digest, ledger)
+            problem = _problem(record, run, held_out, ledger)
             if problem is not None:
                 record.append("refused", {"run": run, "reason": problem})
                 return _record_verdict(study, ledger, Verdict.INADMISSIBLE, problem)
             _record_writes(record, run, study, ledger)
             if open_split is None:
-                _record_openings(record, run, digest, ledger)
+                note_split(record, run, DEVELOPMENT, study.splits.dev)
+                _record_openings(record, run, held_out, ledger)
                 return None
 
             def claim() -> None:
                 """Record the claim on these held-out items, once, just before the split opens."""
                 if not any(entry["payload"]["run"] == run for entry in record.events("opening_started")):
-                    record.append("opening_started", {"run": run, "held_out": digest})
+                    record.append("opening_started", {"run": run, "held_out": held_out_content_digest(held_out)})
+                note_split(record, run, HELD_OUT, held_out)
 
             outcome = open_split(claim)
-            _record_openings(record, run, digest, ledger)
+            _record_openings(record, run, held_out, ledger)
             return outcome
 
 
-def _problem(record: Ledger, run: str, digest: str, ledger: Ledger) -> str | None:
+def _problem(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> str | None:
     """Return why the campaign refuses this run directory, or ``None``."""
     held = {entry["hash"] for entry in ledger.entries}
     for entry in record.events("opening"):
@@ -182,14 +204,7 @@ def _problem(record: Ledger, run: str, digest: str, ledger: Ledger) -> str | Non
                 f"the ledger no longer holds a {kind} the campaign recorded ({written['head'][:12]}); "
                 "it was cut back, deleted, or replaced"
             )
-    for entry in record.events("opening") + record.events("opening_started"):
-        opening = entry["payload"]
-        if opening["run"] != run and opening["held_out"] == digest:
-            return (
-                f"{opening['run']} already opened these held-out items in this campaign; a held-out set answers "
-                "one question once. Use fresh held-out items"
-            )
-    return None
+    return reuse_problem(record, run, held_out, opened=ledger.sealed_open_count() > 0)
 
 
 def _recorded(study: Study, entry: dict[str, Any]) -> bool:
@@ -206,9 +221,13 @@ def _record_writes(record: Ledger, run: str, study: Study, ledger: Ledger) -> No
             record.append("record", {"run": run, "event": entry["event"], "head": entry["hash"]})
 
 
-def _record_openings(record: Ledger, run: str, digest: str, ledger: Ledger) -> None:
-    """Record each held-out opening in the ledger that the campaign has not recorded yet."""
+def _record_openings(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> None:
+    """Record each held-out opening in the ledger, and its items, that the campaign has not recorded yet."""
     known = {entry["payload"]["head"] for entry in record.events("opening")}
-    for entry in ledger.events("sealed_open"):
+    openings = ledger.events("sealed_open")
+    for entry in openings:
         if entry["hash"] not in known:
+            digest = held_out_content_digest(held_out)
             record.append("opening", {"run": run, "held_out": digest, "head": entry["hash"]})
+    if openings:
+        note_split(record, run, HELD_OUT, held_out)

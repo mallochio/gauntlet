@@ -324,12 +324,15 @@ that holds a `campaign.jsonl`, and `open_confirm_split` there, join the campaign
 runs, and again under the campaign's lock before its held-out split opens, the campaign ends it `INADMISSIBLE`
 when:
 
-- another run directory in the campaign already opened the same held-out items, matched by content in
-  any order and under any split name, such as the same study rerun with a looser `alpha`; or
+- any of its held-out items was already used in the campaign: opened by another run directory, such as the
+  same study rerun with a looser `alpha`; run on as development data by another study; or passed to
+  `campaign.explored`. Items match by content, in any order and under any split name; or
 - its ledger no longer holds an opening, a held-out run, or a verdict the campaign recorded, because it was
   cut back or deleted.
 
-Resuming, rerunning the same spec, and a fresh held-out split, even one that reuses item ids, all run.
+Resuming, rerunning the same spec, and a held-out split whose items are all new, even one that reuses item
+ids, all run. The record stores a short hash of each item, never the item. A campaign begun with an older
+version recorded only whole held-out splits, so partial overlap with that earlier work is not noticed.
 An incomplete last line of `campaign.jsonl`, left by a crash mid-write, is dropped and noted in the
 record. A run's own `ledger.jsonl` drops an incomplete last line the same way when it next opens, with no
 note, so the run resumes from its last complete record and matches an uninterrupted run byte for byte. A
@@ -344,6 +347,26 @@ A run directory takes one process at a time, with or without a campaign. A secon
 A campaign record is locked the same way, and a second process on it waits its turn. On Windows neither
 lock is taken, so use one process per campaign, even when the processes would write to different run
 directories, and one process per run directory outside a campaign.
+
+### Explore: findings that stay unconfirmed
+
+Open-ended work has no fixed metric or stopping rule, so Gauntlet does not run it. It records what was
+looked at, so that a finding is not confirmed on the data that suggested it.
+
+```python
+from gauntlet import Campaign
+
+campaign = Campaign("runs/long-prompts")
+campaign.explored(items, by="error analysis")   # these items are now refused as held-out data
+campaign.finding("errors cluster in long prompts", evidence="notebooks/errors.ipynb")
+print(campaign.sheet())                         # findings, all unconfirmed, and what was explored
+```
+
+Pass `explored` the same objects a `Split` would hold. An id does not match a row that contains it, so
+mixing the two forms hides an overlap. `finding` takes free text; nothing checks it. To confirm a finding,
+run a `Study` in the same campaign on held-out items nothing there has used. `brief.sheet()` shows the same
+notes when a brief's campaign has any. Gauntlet cannot see data read outside it, so an exploration nobody
+records is not refused.
 
 ### Register without running
 
@@ -417,8 +440,8 @@ built without a brief keeps its spec hash, since `variant` enters the hash only 
 `serve_referee(items, name="held-out", record="referee.jsonl", port=...)` runs a small HTTP server
 that keeps the held-out items and releases them to one spec hash, once, writing each release and
 refusal to its own hash-chained record. `Referee(url)` takes the place of the held-out `Split` in
-`Splits`. It knows the split's name, size, fingerprint, content digest, and the hashes of its keys,
-so the spec hash pins the items and the split-disjointness check compares key hashes, but the items
+`Splits`. It knows the split's name, size, fingerprint, content digest, and the hashes of its keys and
+items, so the spec hash pins the items and the split-disjointness check compares key hashes, but the items
 arrive only when the confirm rung opens the held-out split. A refusal ends the study `INADMISSIBLE`;
 an unreachable referee raises `RefereeError` and the run resumes on rerun. The referee holds data
 and counts looks; it does not run the evaluator.
@@ -1066,8 +1089,8 @@ The constructor and the plan checks raise `ValueError` with a suggested fix. The
   that ledger record, which still repeats the look.
 - **A campaign lives in a directory you control.** It does not protect against a second campaign
   folder, a run directory outside every campaign, never passing `campaign=`, deleting or cutting the
-  end of `campaign.jsonl`, or editing its last line and recomputing that hash. A held-out set with one
-  item changed counts as fresh. Outside a campaign, rerunning a finished study returns its stored verdict
+  end of `campaign.jsonl`, or editing its last line and recomputing that hash. An item whose
+  content was edited counts as new, and so does data someone explored without recording it. Outside a campaign, rerunning a finished study returns its stored verdict
   without checking any record. A crash between a study write and its campaign record, followed by a cut of
   that entry, can repeat a look. Closing these needs a process that holds the record and the held-out items out of your
   code's reach.

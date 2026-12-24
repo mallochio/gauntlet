@@ -27,7 +27,7 @@ from typing import Any, cast
 
 from gauntlet.entities import Split
 from gauntlet.ledger import Ledger
-from gauntlet.preflight.core import held_out_content_digest, key_hash, split_keys
+from gauntlet.preflight.core import held_out_content_digest, item_hashes, key_hash, split_keys
 
 __all__ = ["Referee", "RefereeError", "key_hash", "serve_referee"]
 
@@ -50,6 +50,7 @@ def _meta(split: Split) -> dict[str, Any]:
         "fingerprint": split.fingerprint,
         "digest": held_out_content_digest(split),
         "key_hashes": sorted({key_hash(key) for key in split_keys(split)}),
+        "item_hashes": item_hashes(split),
     }
 
 
@@ -131,7 +132,7 @@ def serve_referee(
 ) -> ThreadingHTTPServer:
     """Serve held-out items to one spec, once, and record every release; returns the running server.
 
-    ``GET /meta`` returns the split's name, size, fingerprint, and key hashes. ``POST /release`` with
+    ``GET /meta`` returns the split's name, size, fingerprint, and key and item hashes. ``POST /release`` with
     ``{"token": <spec hash>}`` returns the items the first time and to the same token again, and refuses
     any other token. The server runs in a daemon thread; call ``shutdown()`` to stop it.
     """
@@ -167,6 +168,7 @@ class Referee:
         self.fingerprint: str = meta["fingerprint"]
         self.digest: str = meta["digest"]
         self.key_hashes: frozenset[str] = frozenset(meta["key_hashes"])
+        self.item_hashes: list[str] | None = meta.get("item_hashes")
         self._items: tuple[Any, ...] | None = None
 
     def __repr__(self) -> str:
