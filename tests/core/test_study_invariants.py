@@ -24,7 +24,6 @@ from gauntlet import (
     open_confirm_split,
     run_study,
 )
-from gauntlet.gates import EffectType
 from gauntlet.simulation import effect_for_sd_ratio
 
 
@@ -34,7 +33,7 @@ def _study() -> Study:
         hypothesis="The treatment improves the score.",
         baseline=Arm("baseline", "baseline"),
         treatment=Arm("treatment", "treatment"),
-        evaluator=SyntheticArmEvaluator(effect_for_sd_ratio(0.25, EffectType.CONSTANT, magnitude=0.2)),
+        evaluator=SyntheticArmEvaluator(effect_for_sd_ratio(0.25, magnitude=0.2)),
         splits=Splits(Split("search", tuple(range(10))), Split("confirm", tuple(range(10, 20)))),
         claim=Claim(metric="score", smallest_effect=0.1, expected_seed_sd=0.02, guards=(Guard("quality", 0.01),)),
         ladder=Ladder(
@@ -122,7 +121,7 @@ def test_check_pilot_starts_after_the_largest_seed_cap_of_any_rung() -> None:
         hypothesis="The treatment improves the score.",
         baseline=Arm("baseline", "baseline"),
         treatment=Arm("treatment", "treatment"),
-        evaluator=SyntheticArmEvaluator(effect_for_sd_ratio(0.25, EffectType.CONSTANT, magnitude=0.2)),
+        evaluator=SyntheticArmEvaluator(effect_for_sd_ratio(0.25, magnitude=0.2)),
         splits=Splits(Split("search", tuple(range(120))), Split("confirm", tuple(range(120, 240)))),
         claim=Claim(metric="score", smallest_effect=0.05, expected_seed_sd=0.02),
         ladder=Ladder(
@@ -150,7 +149,7 @@ class _NonFinite(SyntheticArmEvaluator):
     """Return one non-finite score for one declared treatment run, and the synthetic score for every other run."""
 
     def __init__(self, value: float, rung: str, seed: int) -> None:
-        super().__init__(effect_for_sd_ratio(0.25, EffectType.CONSTANT, magnitude=0.2))
+        super().__init__(effect_for_sd_ratio(0.25, magnitude=0.2))
         self.value = value
         self.at = (rung, seed)
 
@@ -187,7 +186,7 @@ class _LoggedNonFinite(SyntheticArmEvaluator):
 
 
 def test_non_finite_info_is_stored_as_text_and_the_run_stands(tmp_path: Path) -> None:
-    effect = effect_for_sd_ratio(0.25, EffectType.CONSTANT, magnitude=0.2)
+    effect = effect_for_sd_ratio(0.25, magnitude=0.2)
     clean = run_study(_study(), tmp_path / "clean")
     logged = run_study(replace(_study(), evaluator=_LoggedNonFinite(effect)), tmp_path / "logged")
 

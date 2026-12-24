@@ -1,4 +1,4 @@
-"""Tests for the core and SFT preflight packs."""
+"""Tests for the core preflight pack."""
 
 from __future__ import annotations
 
@@ -22,8 +22,7 @@ from gauntlet import (
     run_study,
 )
 from gauntlet.entities import _StudyCheckContext
-from gauntlet.gates import EffectType
-from gauntlet.preflight import CheckResult, FingerprintedCheck, HookAdapter, PreflightCheck, core, sft
+from gauntlet.preflight import CheckResult, FingerprintedCheck, PreflightCheck, core
 from gauntlet.simulation import default_ladder, effect_for_sd_ratio
 
 SEARCH_ITEMS = (
@@ -38,43 +37,11 @@ EXPECTED_CHECKS = {
     "core: evaluation harness unchanged",
     "core: deterministic replay",
     "core: splits disjoint",
-    "sft: response-token loss",
-    "sft: chat template",
-    "sft: overfit one batch",
-    "sft: gradients on trainable parameters",
-    "sft: finite gradients",
-    "sft: resume matches uninterrupted",
 }
 
 
-def _sft_adapter(**overrides: object) -> HookAdapter:
-    hooks = {
-        "loss": lambda batch, mask: {"all": 0.7, "response": 0.7, "prompt": 0.0}[mask],
-        "chat_prompt": lambda batch: "chat",
-        "inference_prompt": lambda batch: "chat",
-        "overfit_one_batch": lambda batch, steps, target_loss: True,
-        "trainable_parameters": lambda: {"adapter"},
-        "gradient_parameters": lambda: {"adapter"},
-        "gradients_finite": lambda steps: True,
-        "resume_matches": lambda: True,
-    }
-    hooks.update(overrides)
-    return HookAdapter(hooks)
-
-
-def _bad_sft_adapter() -> HookAdapter:
-    return _sft_adapter(
-        loss=lambda batch, mask: {"all": 0.7, "response": 0.8, "prompt": 0.2}[mask],
-        chat_prompt=lambda batch: "train-only",
-        overfit_one_batch=lambda batch, steps, target_loss: False,
-        gradient_parameters=lambda: {"adapter", "frozen_head"},
-        gradients_finite=lambda steps: False,
-        resume_matches=lambda: False,
-    )
-
-
 def _make_study(*, preflight: tuple = ()) -> Study:
-    effect = effect_for_sd_ratio(0.25, EffectType.CONSTANT, magnitude=0.2)
+    effect = effect_for_sd_ratio(0.25, magnitude=0.2)
     return Study(
         name="preflight-study",
         hypothesis="The treatment improves score.",
@@ -149,37 +116,7 @@ def test_replay_and_split_checks_reject_changes() -> None:
     assert not split_check.run("candidate", context).passed
 
 
-def test_sft_pack_checks_six_training_properties() -> None:
-    study = _make_study()
-    context = _context(study)
-    probe = _sft_adapter()
-    checks = sft.sft_pack(probe, {"id": "batch"})
-
-    assert len(checks) == 6
-    assert all(check.run("candidate", context).passed for check in checks)
-
-    bad = _bad_sft_adapter()
-    bad_checks = {
-        check.name: check.run("candidate", context)
-        for check in (
-            sft.response_token_loss(bad, {"id": "batch"}),
-            sft.chat_template_matches_inference(bad, {"id": "batch"}),
-            sft.overfits_one_batch(bad, {"id": "batch"}, steps=2, target_loss=0.1),
-            sft.gradients_only_on_trainable(bad),
-            sft.finite_gradients(bad, steps=2),
-            sft.resume_matches_uninterrupted(bad),
-        )
-    }
-    assert all(not result.passed for result in bad_checks.values())
-    assert "response-only loss" in bad_checks["sft: response-token loss"].detail
-    assert "chat template" in bad_checks["sft: chat template"].detail
-    assert "did not reach" in bad_checks["sft: overfit one batch"].detail
-    assert "non-trainable" in bad_checks["sft: gradients on trainable parameters"].detail
-    assert "non-finite" in bad_checks["sft: finite gradients"].detail
-    assert "diverged" in bad_checks["sft: resume matches uninterrupted"].detail
-
-
-def test_core_and_sft_packs_run_end_to_end(tmp_path: Path) -> None:
+def test_core_pack_runs_end_to_end(tmp_path: Path) -> None:
     study = _make_study()
     harness = tmp_path / "harness.py"
     harness.write_text("print('harness')\n", encoding="utf-8")
@@ -188,8 +125,7 @@ def test_core_and_sft_packs_run_end_to_end(tmp_path: Path) -> None:
         expected_hash=core.file_sha256(harness),
         evaluator=study.evaluator,
     )
-    sft_checks = sft.sft_pack(_sft_adapter(), {"id": "batch"})
-    study = replace(study, preflight=(*core_checks, *sft_checks))
+    study = replace(study, preflight=core_checks)
 
     result = run_study(study, tmp_path / "run")
 
@@ -236,21 +172,6 @@ def test_evaluator_study_access_explains_how_to_migrate(tmp_path: Path) -> None:
     for text in (pilot, result.summary):
         assert "Gauntlet no longer hands the Study to evaluators or checks" in text
         assert all(term in text for term in ("context.split", "context.rung", "context.arm", "close over"))
-
-
-def test_failing_sft_check_stops_the_rung_before_any_run(tmp_path: Path) -> None:
-    bad = sft.chat_template_matches_inference(_bad_sft_adapter(), {"id": "batch"})
-    study = _make_study(preflight=(bad,))
-
-    result = run_study(study, tmp_path)
-
-    assert result.verdict is Verdict.INADMISSIBLE
-    ledger = Ledger.open(tmp_path / "ledger.jsonl")
-    failed = [event for event in ledger.events("preflight") if not event["payload"]["passed"]]
-    assert len(failed) == 1
-    assert failed[0]["payload"]["check"] == "sft: chat template"
-    assert "differs" in failed[0]["payload"]["detail"]
-    assert ledger.events("run") == []
 
 
 def test_failing_core_check_stops_the_study_before_runs(tmp_path: Path) -> None:

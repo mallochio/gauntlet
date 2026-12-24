@@ -8,7 +8,6 @@ import statistics
 
 import pytest
 
-from gauntlet.gates import EffectType
 from gauntlet.synthetic import (
     Rung,
     SyntheticEffect,
@@ -19,29 +18,12 @@ from gauntlet.synthetic import (
 
 def _effect(**overrides) -> SyntheticEffect:
     values = {
-        "effect_type": EffectType.CONSTANT,
         "magnitude": 0.1,
-        "reference_scale": 16.0,
-        "growth_exponent": 0.5,
         "item_sd": 0.5,
         "seed_sd": 0.2,
     }
     values.update(overrides)
     return SyntheticEffect(**values)
-
-
-def test_constant_effect_is_flat_across_scales() -> None:
-    effect = _effect(magnitude=0.3)
-
-    assert effect.effect_at(1.0) == pytest.approx(0.3)
-    assert effect.effect_at(16.0) == pytest.approx(0.3)
-
-
-def test_grows_effect_reaches_nominal_magnitude_at_reference_scale() -> None:
-    effect = _effect(effect_type=EffectType.GROWS, magnitude=0.3)
-
-    assert effect.effect_at(16.0) == pytest.approx(0.3)
-    assert effect.effect_at(1.0) == pytest.approx(0.075)
 
 
 def test_cluster_mean_sd_accounts_for_cluster_size() -> None:

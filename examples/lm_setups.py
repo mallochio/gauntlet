@@ -10,7 +10,6 @@ trains the tiny character model in ``lm_toy`` on CPU and finishes in under 15 se
 from __future__ import annotations
 
 import argparse
-import statistics
 from pathlib import Path
 from typing import Any
 

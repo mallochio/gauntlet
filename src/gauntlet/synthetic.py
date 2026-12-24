@@ -8,9 +8,7 @@ The model is intentionally simple and fully auditable:
 * ``delta`` is the true effect plus a seed-level shock shared by every item in
   that seed cluster, plus item noise. The seed shock is what makes a cluster
   bootstrap necessary; ignoring it understates uncertainty.
-* ``constant`` effects are the same at every rung. ``grows`` effects follow a
-  power law in the rung's compute scale and reach the nominal magnitude at the
-  reference (usually final) rung.
+* The true effect is the same at every rung.
 
 The published error rates do not come from this model. They come from
 :mod:`gauntlet.monte_carlo`, which runs simulated seeds through the real
@@ -23,9 +21,6 @@ import math
 import random
 from dataclasses import dataclass
 
-from gauntlet.gates import (
-    EffectType,
-)
 from gauntlet.stats import EffectEstimate, cluster_bootstrap, paired_bootstrap
 
 
@@ -35,8 +30,7 @@ class Rung:
 
     Attributes:
         label: Human-readable name, e.g. ``"screen"``.
-        scale: Compute scale of the rung. For ``grows`` effects this is the
-            quantity the effect grows with.
+        scale: Compute scale of the rung.
         examples: Number of paired evaluation items.
         seeds: Number of seed clusters in the first batch. Items are assigned
             round-robin, so every cluster has the same size; ``examples`` must
@@ -118,10 +112,7 @@ class SyntheticEffect:
     """Ground truth for a synthetic study.
 
     Attributes:
-        effect_type: ``constant`` or ``grows``.
-        magnitude: True effect at ``reference_scale``.
-        reference_scale: Scale at which ``magnitude`` is defined.
-        growth_exponent: Power-law exponent for ``grows`` effects.
+        magnitude: True effect at every scale.
         item_sd: Standard deviation of the paired difference noise per item.
         seed_sd: Standard deviation of the cluster-level shock.
         baseline_mean: Baseline score at scale 1.
@@ -134,10 +125,7 @@ class SyntheticEffect:
             noise constant; positive values model noisier larger rungs.
     """
 
-    effect_type: EffectType
     magnitude: float
-    reference_scale: float
-    growth_exponent: float = 0.5
     item_sd: float = 0.5
     seed_sd: float = 0.2
     baseline_mean: float = 0.5
@@ -150,10 +138,6 @@ class SyntheticEffect:
         """Reject invalid effect magnitudes and noise scales."""
         if self.magnitude < 0:
             raise ValueError(f"magnitude must be non-negative, got {self.magnitude}")
-        if self.reference_scale <= 0:
-            raise ValueError(f"reference_scale must be positive, got {self.reference_scale}")
-        if self.effect_type is EffectType.GROWS and self.growth_exponent <= 0:
-            raise ValueError(f"grows effects need a positive growth_exponent, got {self.growth_exponent}")
         if self.item_sd <= 0:
             raise ValueError(f"item_sd must be positive, got {self.item_sd}")
         if self.seed_sd < 0:
@@ -162,14 +146,6 @@ class SyntheticEffect:
             raise ValueError(f"baseline_sd must be positive, got {self.baseline_sd}")
         if self.item_difficulty_sd < 0:
             raise ValueError(f"item_difficulty_sd must be non-negative, got {self.item_difficulty_sd}")
-
-    def effect_at(self, scale: float) -> float:
-        """Return the true effect at a compute scale."""
-        if scale <= 0:
-            raise ValueError(f"scale must be positive, got {scale}")
-        if self.effect_type is EffectType.CONSTANT:
-            return self.magnitude
-        return self.magnitude * (scale / self.reference_scale) ** self.growth_exponent
 
     def noise_at(self, scale: float) -> float:
         """Return the item-noise standard deviation at a compute scale."""
@@ -214,7 +190,7 @@ class SyntheticEvaluator:
     def sample(self, rung: Rung, rng: random.Random) -> PairedSample:
         """Draw one paired sample with seed-cluster shocks and scale trends."""
         seed_shocks = [rng.gauss(0.0, self.effect.seed_sd) for _ in range(rung.cap)]
-        effect = self.effect.effect_at(rung.scale)
+        effect = self.effect.magnitude
         noise_sd = self.effect.noise_at(rung.scale)
         baseline_shift = self.effect.baseline_scale_slope * math.log(rung.scale)
 

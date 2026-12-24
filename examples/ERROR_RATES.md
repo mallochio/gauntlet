@@ -28,47 +28,9 @@ margin to its own simulation noise. A noisier cell needs more. The check's numbe
 runner within a few points. The full table is in
 [What the error rates are](#what-the-error-rates-are-and-where-they-come-from).
 
-## A growing claim needs more seeds, and `study.check()` says how many
-
-Set `effect_over_compute="grows"` when the claim is that the effect increases with compute, not just
-that it is positive. The ladder then needs at least two rungs at different compute scales before
-the confirm rung. The confirm test must pass and the slope of effect against log compute must have a
-confidence interval entirely above zero. A flat positive effect returns `INCONCLUSIVE`.
-
-The slope is fitted on the rungs before the confirm rung, which all read the development split. The
-confirm rung reads the held-out split, so it is left out of the slope: an effect that is simply
-larger on the held-out items would otherwise look like growth. Put a `scale` rung at the confirm
-rung's compute so the slope still covers the whole ladder. `study.check()` says so when the last
-development rung stops short:
-
-```text
-    the slope stops at scale 2; add a scale rung at 4, the confirm rung's scale, to measure growth over the whole ladder
-```
-
-The growth test costs power. For a claim with `smallest_effect=0.1`, `expected_seed_sd=0.05`,
-development rungs at scales 1, 2, and 4, and a confirm rung at scale 4, `study.check()` prints:
-
-```text
-  power
-    smallest_effect 0.1, expected_seed_sd 0.05, alpha 0.05, target 0.8
-    whole ladder at 10 seeds: about 50% power (600 simulated studies); needs 21 seeds for 80%
-    this ladder is a screen: 10 seeds explore cheaply, but a confirmatory claim needs 21 seeds per rung
-  confirm test paired t, 10 seeds: one-sided null rate 0.025
-  growth test  3 development rungs, 10 seeds: expected slope 0.03607, standard error 0.01613, power about 49%
-    needs 18 seeds per rung for 80% power on the growth test alone; confirm has 10.
-    the whole-ladder power line above is the plan-level answer; raise seeds or add a rung.
-    if you only claim a positive effect, use effect_over_compute="constant"
-```
-
-The plan-level answer is 21 seeds at these rungs; the growth test alone needs 18. Use 21 at each
-rung, add a rung at a different scale, or change the claim to a constant positive effect. With only
-two development rungs, at scales 1 and 2, the same claim has about 8% power at 10 seeds, because
-the slope then spans half the range.
-
 ## What the error rates are and where they come from
 
-Every rate below comes from `gauntlet.simulation`, `gauntlet.trend_simulation`, or
-`gauntlet.item_simulation`. Each builds real `Study` objects around a simulated evaluator and
+Every rate below comes from `gauntlet.simulation` or `gauntlet.item_simulation`. Each builds real `Study` objects around a simulated evaluator and
 runs them through the same runner as a live study, on an in-memory ledger: preflight, the power
 check before each rung, the gates, the confirm test, the skew check, and the verdict. Only the evaluator is simulated. The bracketed range
 after a rate is its 95% Monte Carlo interval, the uncertainty from simulating a finite number of
@@ -170,40 +132,6 @@ uv run python -m gauntlet.simulation --reps 2000 --seeds 6 --sd-ratios 0.5 --noi
 uv run python -m gauntlet.simulation --reps 2000 --seeds 10 --sd-ratios 0.5 --noise rare-failure --seed-correlation 0.5
 ```
 
-### A growing claim: a flat effect and a held-out shift stay at about 2%
-
-Development rungs at compute 1, 2, and 4, a confirm rung at compute 4, ten seeds per rung, 2,000
-studies per cell. The declared effect grows with the square root of compute.
-
-| SD / smallest_effect | Grows: CONFIRMED | Flat: CONFIRMED | Flat: INCONCLUSIVE | Shrinks: KILLED | No effect: CONFIRMED |
-| ---: | --- | --- | ---: | ---: | ---: |
-| 0.25 | 96.0% (95.0 to 96.8) | 2.0% (1.5 to 2.7) | 94.3% | 100.0% | 0.0% |
-| 0.35 | 80.2% (78.4 to 81.9) | 2.1% (1.6 to 2.8) | 94.1% | 100.0% | 0.0% |
-| 0.40 | 70.6% (68.6 to 72.6) | 2.9% (2.2 to 3.7) | 94.5% | 99.9% | 0.0% |
-| 0.50 | 52.9% (50.8 to 55.1) | 2.5% (1.9 to 3.3) | 94.2% | 98.6% | 0.0% |
-
-A growing effect is confirmed at least 80% of the time up to an SD of 0.35 times `smallest_effect`.
-A flat effect is real, so its confirm test passes; the slope keeps it `INCONCLUSIVE`.
-
-The slope leaves out the confirm rung. When it was a slope point, a flat effect that was 0.01,
-0.02, or 0.03 larger on the held-out split ended `CONFIRMED` 7.6%, 19.6%, and 39.2% of the time.
-Now the same shifts give 2.1% (1.6 to 2.8), the same as no shift, because the slope never
-reads the held-out split.
-
-```bash
-uv run python -m gauntlet.trend_simulation --reps 2000
-uv run python -m gauntlet.trend_simulation --reps 2000 --truths flat --sd-ratios 0.35 --held-out-shift 0.03
-```
-
-With development rungs at 1 and 2 only and the confirm rung at 4, the slope spans half the range. A
-growing effect is then confirmed 36.0% (34.0 to 38.2) of the time at SD 0.25 and
-18.3% (16.7 to 20.1) at 0.35, and a flat effect 1.8% (1.3 to 2.5). Add a scale rung at
-the confirm rung's compute.
-
-```bash
-uv run python -m gauntlet.trend_simulation --reps 2000 --truths grows flat --dev-scales 1 2 --confirm-scale 4
-```
-
 ### A claim about new items: the seed-and-item interval holds 2.5%, the seed-only one does not
 
 A seed-only interval describes the items that were run. If the claim is about items like these, a
@@ -228,7 +156,7 @@ Read it three ways.
 - With the seed-only rule, 20% to 39% of these studies end `CONFIRMED`, because the interval
   contains the population effect only 24% to 62% of the time. That rule is the default for a core
   Study and is right when the claim is about the items that were run.
-- With `Claim(covers="seeds_and_items")`, which the DSPy layer always sets, the interval contains
+- With `Claim(covers="seeds_and_items")`, the interval contains
   the population effect 95.0% to 96.1% of the time and false `CONFIRMED` is 1.9% to 3.2%; every
   range includes 2.5% or sits below it. The right-or-wrong rows use a baseline that is right half
   the time; [far from 50% the rule exceeds 2.5%](#right-or-wrong-scores-the-item-rule-holds-25-near-a-50-baseline-and-exceeds-it-far-from-50).

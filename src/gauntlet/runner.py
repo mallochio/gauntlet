@@ -1,6 +1,6 @@
-"""Runner for confirm and search-then-confirm studies.
+"""Runner for studies.
 
-The runner resolves a search treatment before the ladder, then walks the rungs
+The runner walks the rungs
 in order, running preflights, budget and power checks, and seed batches that
 extend up to each rung's seed cap. The first screen is the only rung that may
 kill for a small effect. The confirm rung opens the sealed split once and makes
@@ -10,7 +10,6 @@ completed runs.
 
 from __future__ import annotations
 
-import importlib.util
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -28,33 +27,12 @@ from gauntlet.referee import RefereeError
 from gauntlet.registration import _ensure_registration, exclusive_run, open_ledger
 from gauntlet.run_boundary import run_one
 from gauntlet.rung_gate import _apply_gate
-from gauntlet.search import Search
-from gauntlet.search_runner import _resolve_treatment
 from gauntlet.seed_reuse import rung_first_seed
 from gauntlet.spec import Arm, Study
 from gauntlet.synthetic import Rung
 from gauntlet.verdict import StudyResult, _record_verdict, result_from_ledger, spec_change
 
 __all__ = ["StudyResult", "run_on_ledger", "run_study"]
-
-
-def _require_search_engine(study: Study) -> None:
-    """Refuse a Search study before it registers when GEPA's optimize_anything is not installed."""
-    if not isinstance(study.treatment, Search):
-        return
-    try:
-        found = importlib.util.find_spec("gepa.oa.config") is not None
-    except ModuleNotFoundError:
-        found = False
-    if not found:
-        raise ImportError('a Search treatment runs GEPA\'s optimize_anything; pip install "gauntlet-ml[gepa]"')
-
-
-def optimize_anything(*args: Any, **kwargs: Any) -> Any:
-    """Run GEPA's ``optimize_anything``, importing GEPA only when a study searches."""
-    from gepa.optimize_anything import optimize_anything as run
-
-    return run(*args, **kwargs)
 
 
 def _previous_crash(study: Study, ledger: Ledger, existing_runs: dict[str, dict[str, Any]]) -> StudyResult | None:
@@ -196,7 +174,6 @@ def run_on_ledger(study: Study, ledger: Ledger, path: Path, campaign: Campaign |
 
 def _run_on_ledger(study: Study, ledger: Ledger, path: Path, campaign: Campaign | None) -> StudyResult:
     """Run or resume a study on a ledger the caller has locked (or a memory ledger)."""
-    _require_search_engine(study)
     if ledger.last("verdict") is None:
         admit(study, ledger, campaign)
     registration = _ensure_registration(study, ledger)
@@ -213,12 +190,7 @@ def _run_on_ledger(study: Study, ledger: Ledger, path: Path, campaign: Campaign 
     crash = _previous_crash(study, ledger, existing_runs)
     if crash is not None:
         return crash
-    treatment, search_result = _resolve_treatment(study, ledger, path, optimize_anything)
-    if search_result is not None:
-        return search_result
-    if treatment is None:
-        return _record_verdict(study, ledger, Verdict.INADMISSIBLE, "search produced no treatment arm")
-    arms = (study.baseline, treatment)
+    arms = (study.baseline, study.treatment)
     for rung_index, rung in enumerate(study.ladder.rungs):
         outcome = _run_rung(study, ledger, rung, rung_index, arms, existing_runs, campaign)
         if outcome is not None:

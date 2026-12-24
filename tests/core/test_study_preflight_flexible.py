@@ -19,8 +19,7 @@ from gauntlet import (
     Verdict,
     run_study,
 )
-from gauntlet.gates import EffectType
-from gauntlet.preflight import CheckResult, HookAdapter, PreflightCheck, sft
+from gauntlet.preflight import CheckResult, HookAdapter, PreflightCheck
 from gauntlet.simulation import default_ladder, effect_for_sd_ratio
 
 SEARCH_ITEMS = ({"id": "s0"}, {"id": "s1"})
@@ -28,7 +27,7 @@ CONFIRM_ITEMS = ({"id": "c0"}, {"id": "c1"})
 
 
 def _make_study(*, preflight: tuple = ()) -> Study:
-    effect = effect_for_sd_ratio(0.25, EffectType.CONSTANT, magnitude=0.2)
+    effect = effect_for_sd_ratio(0.25, magnitude=0.2)
     return Study(
         name="flexible-preflight",
         hypothesis="The treatment improves score.",
@@ -74,21 +73,6 @@ def _orbit_check(adapter: HookAdapter, threshold: float) -> PreflightCheck:
     return PreflightCheck("custom: orbit coherence", check)
 
 
-def _sft_adapter() -> HookAdapter:
-    return HookAdapter(
-        {
-            "loss": lambda batch, mask: 0.7 if mask != "prompt" else 0.0,
-            "chat_prompt": lambda batch: "chat",
-            "inference_prompt": lambda batch: "chat",
-            "overfit_one_batch": lambda batch, steps, target_loss: True,
-            "trainable_parameters": lambda: {"adapter"},
-            "gradient_parameters": lambda: {"adapter"},
-            "gradients_finite": lambda steps: True,
-            "resume_matches": lambda: True,
-        }
-    )
-
-
 def test_custom_paradigm_check_passes_and_fails_end_to_end(tmp_path: Path) -> None:
     passing = _make_study(preflight=(_orbit_check(_orbit_adapter(), 0.5),))
     pass_result = run_study(passing, tmp_path / "pass")
@@ -104,17 +88,3 @@ def test_custom_paradigm_check_passes_and_fails_end_to_end(tmp_path: Path) -> No
     assert len(failed) == 1
     assert failed[0]["payload"]["check"] == "custom: orbit coherence"
     assert fail_ledger.events("run") == []
-
-
-def test_pack_and_custom_check_compose_in_one_study(tmp_path: Path) -> None:
-    checks = (*sft.sft_pack(_sft_adapter(), {"id": "batch"}), _orbit_check(_orbit_adapter(), 0.5))
-    study = _make_study(preflight=checks)
-
-    result = run_study(study, tmp_path)
-
-    assert result.verdict is Verdict.CONFIRMED
-    ledger = Ledger.open(tmp_path / "ledger.jsonl")
-    names = {event["payload"]["check"] for event in ledger.events("preflight")}
-    assert "custom: orbit coherence" in names
-    assert "sft: response-token loss" in names
-    assert all(event["payload"]["passed"] for event in ledger.events("preflight"))

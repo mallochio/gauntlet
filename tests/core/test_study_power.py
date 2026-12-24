@@ -9,7 +9,6 @@ from gauntlet import Arm, Claim, Ladder, Rung, RunContext, Split, Splits, Study,
 from gauntlet.gates import Verdict
 from gauntlet.item_simulation import ItemConfig, run_once
 from gauntlet.ladder_power import PowerPlan, ladder_power
-from gauntlet.trend_simulation import TrendConfig, run_row
 
 
 def _rungs(seeds: int) -> tuple[Rung, ...]:
@@ -22,7 +21,7 @@ def _rungs(seeds: int) -> tuple[Rung, ...]:
 
 
 def _plan(seeds: int, ratio: float) -> PowerPlan:
-    return PowerPlan(_rungs(seeds), "constant", 0.5, 0.1, 0.05, 0.8, ratio * 0.1, 1.05)
+    return PowerPlan(_rungs(seeds), 0.1, 0.05, 0.8, ratio * 0.1, 1.05)
 
 
 def _study(seeds: int, sd: float) -> Study:
@@ -70,16 +69,6 @@ def test_check_power_matches_the_runner(tmp_path: Path) -> None:
     """Include the runner's pre-rung power stop, which halves six-seed power at SD 0.8x."""
     reported = ladder_power(_plan(6, 0.8), trials=600, rng_seed=7).power
     observed = _runner_power(6, 0.08, 200, tmp_path)
-    assert abs(reported - observed) <= 0.10, (reported, observed)
-
-
-def test_growing_check_power_matches_the_runner_with_the_slope_on_development_rungs() -> None:
-    """The slope uses the two development rungs; counting the held-out confirm rung would report far more power."""
-    config = TrendConfig(seeds=10, dev_scales=(1.0, 2.0), confirm_scale=4.0)
-    plan = PowerPlan(config.rungs(), "grows", 0.5, 0.1, 0.05, 0.8, 0.02, 1.05)
-    reported = ladder_power(plan, trials=600, rng_seed=7).power
-    observed = run_row("grows", config, ratio=0.2, reps=300, rng_seed=3).confirmed.estimate
-
     assert abs(reported - observed) <= 0.10, (reported, observed)
 
 
@@ -152,6 +141,6 @@ def test_check_power_with_items_matches_the_runner() -> None:
     study = config.study(truth, "seeds_and_items", rng_seed=11)
     runs = [run_once(study, truth) for _ in range(200)]
     runner = sum(run.verdict is Verdict.CONFIRMED for run in runs) / len(runs)
-    plan = PowerPlan(study.ladder.rungs, "constant", 0.5, 0.1, 0.05, 0.8, 0.04, 1.05, "warn", item_sd=0.2)
+    plan = PowerPlan(study.ladder.rungs, 0.1, 0.05, 0.8, 0.04, 1.05, "warn", item_sd=0.2)
 
     assert abs(ladder_power(plan, trials=600).power - runner) < 0.09

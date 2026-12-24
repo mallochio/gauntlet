@@ -26,7 +26,6 @@ from gauntlet import (
     open_confirm_split,
     run_study,
 )
-from gauntlet.gates import EffectType
 from gauntlet.simulation import effect_for_sd_ratio
 
 
@@ -94,7 +93,7 @@ def few_seeds(tmp: Path) -> dict[str, Any]:
 
 def _small_study() -> Study:
     """Return a fast synthetic study for mechanism-level mistakes."""
-    effect = effect_for_sd_ratio(0.25, EffectType.CONSTANT, magnitude=0.2)
+    effect = effect_for_sd_ratio(0.25, magnitude=0.2)
     return Study(
         name="mechanism",
         hypothesis="The treatment improves the score.",

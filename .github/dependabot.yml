@@ -17,7 +17,6 @@ updates:
   - package-ecosystem: "pip"
     directories:
       - "/examples/calibration"
-      - "/examples/dspy_study/sentiment"
     schedule:
       interval: "weekly"
     cooldown:

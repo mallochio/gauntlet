@@ -6,10 +6,10 @@ import statistics
 from dataclasses import replace
 from typing import Sequence
 
-from gauntlet.confirm_growth import _confirm_result
+from gauntlet.confirm_rung import _confirm_result
 from gauntlet.estimates import EffectEstimate
-from gauntlet.gate_ledger import _append_gate, trend_points
-from gauntlet.gates import EffectType, GateConfig, GateDecision, Verdict, decide_gate
+from gauntlet.gate_ledger import _append_gate
+from gauntlet.gates import GateConfig, GateDecision, Verdict, decide_gate
 from gauntlet.item_interval import SEEDS_AND_ITEMS, rung_item_interval
 from gauntlet.ledger import Ledger
 from gauntlet.pairs import by_arm, counted_metrics, counted_payloads, pair_seeds
@@ -69,9 +69,6 @@ def _gate_config(study: Study, rung: Rung) -> GateConfig:
         target_power=study.claim.target_power,
         sd_safety_margin=study.claim.sd_safety_margin,
         max_seeds=rung.cap,
-        effect_type=EffectType(study.ladder.effect_over_compute),
-        reference_scale=study.ladder.rungs[-1].scale,
-        growth_exponent=study.ladder.growth_exponent,
     )
 
 
@@ -127,14 +124,12 @@ def _screen_result(
     next_rung = _next_rung(study, rung_index)
     decision = decide_gate(
         _first_screen_estimate(study, ledger, rung, estimate) if rung_index == 0 else estimate,
-        scale=rung.scale,
         config=_gate_config(study, rung),
         design_sd=study.claim.expected_seed_sd,
         has_next_rung=next_rung is not None,
         next_rung_affordable=next_rung is not None and _budget_after(study, ledger, next_rung),
         first_screen=rung_index == 0,
         guard_violations=violations,
-        trend=trend_points(study, ledger, rung_index),
     )
     return _apply_decision(study, ledger, rung, decision, estimate, violations, seeds_run)
 

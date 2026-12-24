@@ -31,7 +31,6 @@ from typing import Any
 
 from gauntlet.brief_rules import (
     approval_of,
-    core_of,
     ends,
     ends_problem,
     fixed_problem,
@@ -90,26 +89,24 @@ class Brief:
 
     def __post_init__(self) -> None:
         """Reject a brief whose own first idea breaks its fixed settings, or an impossible budget or breadth."""
-        if hasattr(self.study, "core"):
-            raise TypeError("a Brief takes a core gauntlet.Study; DSPy studies are not supported yet")
         if self.breadth < 1:
             raise ValueError(f"breadth must be at least 1, got {self.breadth}")
         if self.budget is not None and self.budget <= 0:
             raise ValueError(f"budget must be positive when set, got {self.budget}")
-        problem = fixed_problem(getattr(core_of(self.study).treatment, "candidate", None), self.fixed)
+        problem = fixed_problem(getattr(self.study.treatment, "candidate", None), self.fixed)
         if problem is not None:
             raise ValueError(f"the brief's own treatment: {problem}")
 
     @property
     def name(self) -> str:
         """Return the question's name, from the lead's study."""
-        return core_of(self.study).name
+        return self.study.name
 
     def hash(self) -> str:
         """Return the SHA-256 of the whole brief: the lead's study, fixed settings, budget, breadth, and drafter."""
         return sha(
             {
-                "study": core_of(self.study).spec_payload(),
+                "study": self.study.spec_payload(),
                 "fixed": stable_value(dict(self.fixed)),
                 "budget": self.budget,
                 "breadth": self.breadth,
@@ -170,14 +167,14 @@ class Brief:
         """Record what a variant taught, most often why its kill rule fired; the sheet lists every note."""
         if not note.strip():
             raise ValueError("a learned note must not be empty")
-        core = self._own(study)
+        self._own(study)
         with self._record() as record:
-            record.append("learned", {"name": core.treatment.name, "spec_hash": core.spec_hash(), "note": note})
+            record.append("learned", {"name": study.treatment.name, "spec_hash": study.spec_hash(), "note": note})
 
     def promote(self, study: Any, *, by: str) -> None:
         """Choose the one variant that faces the held-out data, after its last development rung passed."""
-        core = self._own(study)
-        spec_hash = core.spec_hash()
+        self._own(study)
+        spec_hash = study.spec_hash()
         with self._record() as record:
             promoted = record.events("promoted")
             if promoted:
@@ -189,7 +186,7 @@ class Brief:
             runs = {entry["payload"]["spec_hash"]: entry["payload"]["run"] for entry in record.events("variant")}
             if spec_hash not in runs:
                 raise ValueError("this variant has not run in the brief's campaign yet")
-            rungs = core.ladder.rungs
+            rungs = study.ladder.rungs
             if len(rungs) > 1:
                 ledger = variant_ledger(Path(self.campaign) / runs[spec_hash])
                 last_dev = rungs[-2].label
@@ -199,14 +196,12 @@ class Brief:
                 )
                 if not passed:
                     raise ValueError(f"a variant is promoted only after its {last_dev} rung passed on development data")
-            record.append("promoted", {"name": core.treatment.name, "spec_hash": spec_hash, "by": by})
+            record.append("promoted", {"name": study.treatment.name, "spec_hash": spec_hash, "by": by})
 
-    def _own(self, study: Any) -> Any:
-        """Return the core of a study that is a variant of this brief, or raise."""
-        core = core_of(study)
-        if core.variant is None or core.variant.brief != self.hash():
+    def _own(self, study: Any) -> None:
+        """Raise unless the study is a variant of this brief."""
+        if study.variant is None or study.variant.brief != self.hash():
             raise ValueError("this study is not a variant of this brief; build it with brief.variant(...)")
-        return core
 
     def sheet(self) -> str:
         """Return the brief and its campaign so far as one Markdown page; it runs nothing."""

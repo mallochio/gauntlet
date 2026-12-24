@@ -11,7 +11,7 @@ requires-python = ">=3.10, <3.16"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Sid" }]
-keywords = ["machine learning", "experiments", "statistics", "preregistration", "dspy", "gepa"]
+keywords = ["machine learning", "experiments", "statistics", "preregistration"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
@@ -26,24 +26,13 @@ classifiers = [
 ]
 dependencies = []
 
-[project.optional-dependencies]
-# The search step needs GEPA's optimize_anything config API, which is on GEPA's main branch but not in
-# the 0.1.4 release. Raise this floor to the first GEPA release that has gepa.oa.config before publishing.
-gepa = ["gepa>=0.1.4"]
-dspy = ["dspy>=3.5.0"]
-
 [dependency-groups]
 dev = [
-    "gauntlet-ml[gepa,dspy]",
-    "datasets>=2.14.6",
     "numpy",
     "pytest",
     "pyright",
     "ruff==0.12.10",
 ]
-
-[tool.uv.sources]
-gepa = { git = "https://github.com/gepa-ai/gepa", rev = "a1c0d0339aaac1b547448c3b7f0aa7eab63ecc47" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -74,7 +63,6 @@ indent-style = "space"
 
 [tool.ruff.lint.isort]
 known-first-party = ["gauntlet"]
-known-third-party = ["dspy", "gepa"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"

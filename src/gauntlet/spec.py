@@ -2,7 +2,7 @@
 
 The spec is deliberately small: a baseline and one treatment arm, a frozen
 evaluator, development and held-out splits, preflight checks, a gated ladder,
-and a claim. The treatment is either fixed or produced by a search. ``spec_hash``
+and a claim. ``spec_hash``
 covers every field plus the evaluator and preflight source, so the ledger can
 detect a changed spec at resume or verdict time.
 """
@@ -33,7 +33,6 @@ from gauntlet.harness import harness_checks
 from gauntlet.preflight import PreflightCheck, split_disjointness_check
 from gauntlet.preflight._types import _PlainCheck
 from gauntlet.preflight.inputs import base_function
-from gauntlet.search import Search
 from gauntlet.sheet import render_sheet
 from gauntlet.study_check import check_study
 from gauntlet.synthetic import Rung
@@ -93,10 +92,13 @@ def _rung_payload(rung: Rung) -> dict[str, Any]:
 
 
 def _ladder_payload(ladder: Ladder) -> dict[str, Any]:
-    """Return the scale hypothesis, budget, and rungs of a ladder."""
+    """Return the budget and rungs of a ladder.
+
+    The two effect entries are constants: they were settings once, and dropping them would change every spec hash.
+    """
     return {
-        "effect_over_compute": ladder.effect_over_compute,
-        "growth_exponent": ladder.growth_exponent,
+        "effect_over_compute": "constant",
+        "growth_exponent": 0.5,
         "first_seed": ladder.first_seed,
         "budget": ladder.budget,
         "rungs": [_rung_payload(rung) for rung in ladder.rungs],
@@ -129,12 +131,12 @@ def _claim_payload(claim: Claim) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class Study:
-    """A frozen confirm or search-then-confirm study spec."""
+    """A frozen study spec."""
 
     name: str
     hypothesis: str
     baseline: Arm
-    treatment: Arm | Search
+    treatment: Arm
     evaluator: Callable[[Any, RunContext], EvaluationResult | dict[str, float]]
     splits: Splits
     claim: Claim = field(default_factory=Claim)
@@ -158,12 +160,6 @@ class Study:
             object.__setattr__(self, "preflight", _compose(self))
         elif not self.preflight:
             object.__setattr__(self, "preflight", (split_disjointness_check(self.splits),))
-        if isinstance(self.treatment, Search):
-            rungs = {rung.label: rung for rung in self.ladder.rungs}
-            if self.treatment.rung not in rungs:
-                raise ValueError(f"search rung {self.treatment.rung!r} is not in the ladder")
-            if rungs[self.treatment.rung].role != "screen":
-                raise ValueError(f"search rung {self.treatment.rung!r} must have role 'screen'")
         validate_study(self)
         for check in self.preflight:
             if isinstance(check.check, _PlainCheck):

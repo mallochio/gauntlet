@@ -1,7 +1,7 @@
 """Multiplying every score and the smallest effect by one constant does not change the verdict or the gate path.
 
 Each scenario reaches one verdict path: the seed-only and the seed-and-item confirm intervals, a first-screen
-kill, a later rung that measured no gain, the power stop before a rung, and a rung that extends its seeds. The
+kill, a later rung that measured no gain, and the power stop before a rung. The
 constants run from below the smallest normal float to just under the 1e50 limit on scores.
 """
 
@@ -36,7 +36,6 @@ from gauntlet import (
 
 CONSTANTS = (1e-310, 1e-170, 1e-8, 3.0, 1e8, 1e49)
 LIFTS = {"confirm": 0.2, "items-confirm": 0.2, "items-inconclusive": 0.15, "kill": 0.0, "power": 0.2, "fade": 0.2}
-GROWTH_OFFSETS = (0.002, -0.002, 0.001, -0.001, 0.002, -0.002, 0.001, -0.001, 0.002, -0.002, 0.001, -0.001)
 EXPECTED = {
     "confirm": "confirmed",
     "items-confirm": "confirmed",
@@ -44,7 +43,6 @@ EXPECTED = {
     "kill": "killed",
     "power": "unaffordable",
     "fade": "unpromising",
-    "extend": "confirmed",
 }
 
 
@@ -70,31 +68,13 @@ def _items(kind: str, c: float, offset: float = 0.0) -> Callable[[str, RunContex
     return evaluate
 
 
-def _growth(c: float) -> Callable[[str, RunContext], dict[str, float]]:
-    """Return the extension tests' growing effect, multiplied by ``c``."""
-
-    def evaluate(candidate: str, context: RunContext) -> dict[str, float]:
-        if candidate == "baseline":
-            return {"score": 0.0}
-        effect = 0.1 * (context.rung.scale / 4.0) ** 0.5
-        return {"score": c * (effect + GROWTH_OFFSETS[context.seed % len(GROWTH_OFFSETS)])}
-
-    return evaluate
-
-
 def _scenario(kind: str, c: float, offset: float = 0.0) -> Study:
     """Return one scenario's study with its scores and its smallest effect multiplied by ``c``."""
-    if kind == "extend":
-        rungs = (Rung("screen", 1.0, 48, 4, 1.0, "screen", 12), Rung("scale", 2.0, 48, 4, 2.0, "scale", 8))
-        claim = Claim(smallest_effect=0.1 * c, expected_seed_sd=0.05 * c)
-        ladder = Ladder(rungs=(*rungs, Rung("confirm", 4.0, 48, 4, 4.0, "confirm")), effect_over_compute="grows")
-        evaluator: object = _growth(c)
-    else:
-        covers = "seeds_and_items" if kind.startswith("items") else "seeds"
-        claim = Claim(smallest_effect=0.1 * c, expected_seed_sd=0.03 * c, covers=covers)
-        screen, scale = Rung("screen", 1.0, 16, 4, 1.0, "screen"), Rung("scale", 2.0, 16, 4, 2.0, "scale", seed_cap=8)
-        ladder = Ladder(rungs=(screen, scale, Rung("confirm", 4.0, 16, 4, 4.0, "confirm")))
-        evaluator = _items(kind, c, offset)
+    covers = "seeds_and_items" if kind.startswith("items") else "seeds"
+    claim = Claim(smallest_effect=0.1 * c, expected_seed_sd=0.03 * c, covers=covers)
+    screen, scale = Rung("screen", 1.0, 16, 4, 1.0, "screen"), Rung("scale", 2.0, 16, 4, 2.0, "scale", seed_cap=8)
+    ladder = Ladder(rungs=(screen, scale, Rung("confirm", 4.0, 16, 4, 4.0, "confirm")))
+    evaluator = _items(kind, c, offset)
     splits = Splits(Split("dev", tuple(range(48))), Split("held-out", tuple(range(48, 96))))
     arms = (Arm("baseline", "baseline"), Arm("treatment", "treatment"))
     return Study(kind, "The treatment improves the score.", *arms, evaluator, splits, claim, ladder)
@@ -134,7 +114,6 @@ def test_the_verdict_and_gate_path_do_not_depend_on_the_unit_of_the_scores(
     reference = _reference(kind, root)
 
     assert reference[0] == EXPECTED[kind]
-    assert kind != "extend" or any(action == "extend" for _, action, _ in reference[1])
     assert _path(kind, c, tmp_path_factory.mktemp("scaled")) == reference
 
 
@@ -146,13 +125,17 @@ def _traded_off(perturb: float, offset: float) -> Callable[[bool, RunContext], E
         values = {}
         for item in context.split.items[: context.rung.examples]:
             gain = (0.015625 + (0.25 if (context.seed + item) % 2 else -0.25) if held else 0.125) if candidate else 0.0
-            values[str(item)] = start + gain + offset + (perturb if candidate and held and (item, context.seed) == (24, 0) else 0.0)
+            values[str(item)] = (
+                start + gain + offset + (perturb if candidate and held and (item, context.seed) == (24, 0) else 0.0)
+            )
         return EvaluationResult({"score": statistics.fmean(values.values())}, {"item_scores": values})
 
     return score
 
 
-@pytest.mark.parametrize(("perturb", "offset"), [(0.0, 0.0), (0.0, 0.1), (0.001, 0.0)], ids=["control", "offset", "perturbed"])
+@pytest.mark.parametrize(
+    ("perturb", "offset"), [(0.0, 0.0), (0.0, 0.1), (0.001, 0.0)], ids=["control", "offset", "perturbed"]
+)
 def test_the_reviewers_traded_off_study_is_inconclusive_however_it_rounds(
     tmp_path: Path, perturb: float, offset: float
 ) -> None:

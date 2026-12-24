@@ -14,7 +14,6 @@ from gauntlet import (
     CheckResult,
     Claim,
     PreflightCheck,
-    Search,
     Split,
     Splits,
     Study,

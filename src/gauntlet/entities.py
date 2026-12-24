@@ -168,23 +168,6 @@ def default_rungs() -> tuple[Rung, ...]:
     )
 
 
-def _validate_grows(rungs: tuple[Rung, ...], effect_over_compute: str) -> None:
-    """Reject a growing-effect ladder without two different pre-confirm scales."""
-    if effect_over_compute != "grows":
-        return
-    before_confirm = rungs[:-1]
-    if len(before_confirm) < 2:
-        raise ValueError(
-            "a growing-effect ladder needs at least two rungs at different compute before the confirm rung; "
-            "add a scale rung, or set effect_over_compute='constant'"
-        )
-    if len({rung.scale for rung in before_confirm}) < 2:
-        raise ValueError(
-            "a growing-effect ladder needs at least two different compute scales before the confirm rung; "
-            "raise one rung's scale, or set effect_over_compute='constant'"
-        )
-
-
 def _validate_confirm_cap(rungs: tuple[Rung, ...]) -> None:
     """Reject a confirm rung that could extend past its declared seed count."""
     confirm = rungs[-1]
@@ -197,18 +180,12 @@ class Ladder:
     """An ordered set of screen, scale, and confirm rungs."""
 
     rungs: tuple[Rung, ...] = field(default_factory=default_rungs)
-    effect_over_compute: str = "constant"
-    growth_exponent: float = 0.5
     first_seed: int = 0
     budget: float | None = None
     fresh_confirm_seeds: bool = False
 
     def __post_init__(self) -> None:
         """Validate rung roles, order, labels, seed counts, scales, caps, and budget."""
-        if self.effect_over_compute not in {"constant", "grows"}:
-            raise ValueError(f"effect_over_compute must be constant or grows, got {self.effect_over_compute!r}")
-        if self.growth_exponent <= 0:
-            raise ValueError(f"growth_exponent must be positive, got {self.growth_exponent}")
         if self.first_seed < 0:
             raise ValueError(f"first_seed must be non-negative, got {self.first_seed}")
         if len(self.rungs) < 2:
@@ -227,7 +204,6 @@ class Ladder:
             raise ValueError("all rungs must use the same number of seeds in confirm mode")
         if any(later.scale < earlier.scale for earlier, later in pairwise(self.rungs)):
             raise ValueError("rung scales must not decrease; raise the later scale")
-        _validate_grows(self.rungs, self.effect_over_compute)
         _validate_confirm_cap(self.rungs)
         if self.budget is not None and self.budget < 0:
             raise ValueError(f"budget must be non-negative, got {self.budget}")

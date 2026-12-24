@@ -8,11 +8,7 @@ without a registry.
 Checks close over whatever user code they need. :class:`PreflightAdapter` and
 :class:`HookAdapter` provide a small optional named-hook interface for training
 code; a check can also call a custom object directly. The core pack lives in
-:mod:`gauntlet.preflight.core`. :mod:`~gauntlet.preflight.sft`,
-:mod:`~gauntlet.preflight.rl`, and :mod:`~gauntlet.preflight.sdpo`
-are optional example packs, not built-in trainer shapes. The core and SFT
-modules are stdlib-only, and the RL and SDPO examples are probe-based, so torch
-and transformers stay behind an optional adapter.
+:mod:`gauntlet.preflight.core`.
 """
 
 from __future__ import annotations

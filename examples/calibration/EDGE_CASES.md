@@ -63,7 +63,7 @@ across the ladder. If the effect appears only at 900 steps, the study ends `KILL
 and the 900-step rung is never run. That is the designed cost of a cheap screen.
 
 Allowed response: a new study that declares `effect_over_compute="grows"`, with a
-fresh registration and a stated growth exponent. Its screens may not kill for
+fresh registration and a stated growth exponent. (Gauntlet has since removed that option.) Its screens may not kill for
 effect size, so it can reach 900. The held-out split was never opened by the killed
 study (screens use development data), so the new study may open it once. If the
 killed study had reached confirm, the held-out split would be spent and no further

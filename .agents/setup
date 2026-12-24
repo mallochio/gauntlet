@@ -25,7 +25,7 @@ uv tool install pre-commit
 pre-commit install --install-hooks
 
 log "verifying the environment"
-uv run --no-sync python -c 'import gauntlet, numpy, dspy, pytest; print(gauntlet.__file__)'
+uv run --no-sync python -c 'import gauntlet, numpy, pytest; print(gauntlet.__file__)'
 uv run --no-sync ruff --version
 uv run --no-sync pyright --version
 

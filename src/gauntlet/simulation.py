@@ -30,7 +30,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
-from gauntlet.gates import EffectType, Verdict
+from gauntlet.gates import Verdict
 from gauntlet.monte_carlo import (
     NOISES,
     Rate,
@@ -50,7 +50,6 @@ DEFAULT_MAX_SEEDS = 6
 DEFAULT_ITEMS_PER_SEED = 10
 DEFAULT_ITEM_SD = 0.05
 DEFAULT_REFERENCE_SCALE = 4.0
-DEFAULT_GROWTH_EXPONENT = 0.5
 DEFAULT_BASELINE_MEAN = 0.5
 DEFAULT_BASELINE_SD = 0.5
 DEFAULT_ITEM_DIFFICULTY_SD = 0.5
@@ -97,7 +96,6 @@ def default_ladder(*, items_per_seed: int = DEFAULT_ITEMS_PER_SEED) -> tuple[Run
 
 def effect_for_sd_ratio(
     sd_ratio: float,
-    effect_type: EffectType,
     *,
     magnitude: float = DEFAULT_MIN_EFFECT,
     smallest_effect: float = DEFAULT_MIN_EFFECT,
@@ -112,10 +110,7 @@ def effect_for_sd_ratio(
     if item_variance > target_variance:
         raise ValueError("item noise exceeds the target per-seed SD; reduce item_sd or raise items_per_seed")
     return SyntheticEffect(
-        effect_type=effect_type,
         magnitude=magnitude,
-        reference_scale=DEFAULT_REFERENCE_SCALE,
-        growth_exponent=DEFAULT_GROWTH_EXPONENT,
         item_sd=item_sd,
         seed_sd=math.sqrt(target_variance - item_variance),
         baseline_mean=DEFAULT_BASELINE_MEAN,
