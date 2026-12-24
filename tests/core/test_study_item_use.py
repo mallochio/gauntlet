@@ -11,8 +11,10 @@ from gauntlet import (
     Arm,
     Campaign,
     Claim,
+    Climb,
     Ledger,
     Referee,
+    RefereeError,
     RunContext,
     Split,
     Splits,
@@ -108,3 +110,30 @@ def test_a_referees_items_are_compared_before_it_releases_them(tmp_path: Path) -
     assert refused.verdict is Verdict.INADMISSIBLE
     assert "3 of these 120 held-out items" in refused.reason
     assert Ledger.open(tmp_path / "referee.jsonl").events("release") == []
+
+
+def test_a_referee_releases_its_items_to_one_climbs_winner_only(tmp_path: Path) -> None:
+    server = serve_referee(HELD_OUT, record=tmp_path / "referee.jsonl")
+
+    def finish(campaign: str, value: float) -> float:
+        referee = Referee(f"http://127.0.0.1:{server.server_address[1]}")
+        climb = Climb(
+            name="climb",
+            metric="score",
+            score=_score,
+            splits=Splits(dev=Split("dev", DEV), held_out=referee),
+            start=Arm("start", 0.0),
+            budget=20,
+            campaign=tmp_path / campaign,
+        )
+        climb.attempt(Arm("bigger", value), reason="it may help")
+        result = climb.finish()
+        assert result is not None
+        return result.gain
+
+    try:
+        assert finish("first", 5.0) == pytest.approx(0.4, abs=0.1)
+        with pytest.raises(RefereeError, match="were released to spec"):
+            finish("second", 6.0)
+    finally:
+        server.shutdown()

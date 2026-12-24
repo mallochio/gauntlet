@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from examples import quickstart
+from examples import climb, quickstart
 from examples.shapes import TASK_SHAPES, build_study
 from gauntlet import (
     Arm,
@@ -114,6 +114,17 @@ def test_sheet_states_the_registered_plan_without_running_it() -> None:
     assert "- core: splits disjoint" in sheet
     assert "- my: mask matches arm" in sheet
     assert sheet.rstrip().endswith(f"Spec hash `{before}`.")
+
+
+def test_the_climb_example_finds_the_curve_and_checks_it_on_held_out_points(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    climb.main(["--run"])
+    result = climb.build_climb().finish()
+    assert result is not None
+    assert result.ci_low > 0.2
+    assert result.winner in capsys.readouterr().out
 
 
 def test_quickstart_prints_its_sheet(capsys: pytest.CaptureFixture[str]) -> None:

@@ -274,6 +274,17 @@ print(brief.sheet())                        # the whole state a fresh researcher
 would write for the same work. To keep the held-out data away from the researchers' machines entirely,
 serve it with `serve_referee` and put `Referee(url)` in place of the held-out `Split`.
 
+## Climb toward the best metric
+
+[`climb.py`](climb.py) trains a small classifier in plain Python, tries four changes, and scores the winner
+once on held-out points. It needs nothing installed and takes a few seconds. Copy it when the goal is the
+highest score, not a tested claim, and replace `score`, the splits, and the tries.
+
+```bash
+uv run python -m examples.climb        # the plan; runs nothing
+uv run python -m examples.climb --run  # run it into runs/circle and print the sheet
+```
+
 ## Other language-model setups
 
 [`lm_setups.py`](lm_setups.py) holds three more studies on the same model, each under 15 seconds on CPU.

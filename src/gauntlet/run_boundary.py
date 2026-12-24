@@ -48,7 +48,7 @@ def _built_record(
             return ledger.prepare("run", _payload(key, context, "excluded", reason=shown(exc.reason, str)))
         step = "its result could not be checked or recorded:"
         result = normalized(as_evaluation_result(returned))
-        problem = result_problem(study, result, context.rung.label, runs)
+        problem = result_problem(study.claim, result, context.rung.label, runs)
         if problem is None:
             metrics = {metric: float(value) for metric, value in result.metrics.items()}
             counted = _payload(key, context, "counted", metrics=metrics, info=storable_info(result.info))

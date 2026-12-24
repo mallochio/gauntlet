@@ -1,13 +1,15 @@
 ---
 name: gauntlet
-description: "Guides work with Gauntlet, Sid's executable experiment-spec framework: installing it, writing a Study or Brief, rendering its spec sheet, freezing a brief, and handling held-out data and reruns. Use when the user names Gauntlet or refers to mallochio/gauntlet or the older gepa.oa.study, or explicitly asks for a Gauntlet study spec, spec sheet, or ablation plan. General research planning and idea generation belong to research-depth or curious-claims instead."
+description: "Guides work with Gauntlet, Sid's executable experiment-spec framework: installing it, hill climbing a metric with Climb, recording open-ended exploration, writing a Study or Brief, rendering its spec sheet, freezing a brief, and handling held-out data and reruns. Use when the user names Gauntlet or refers to mallochio/gauntlet or the older gepa.oa.study, or explicitly asks for a Gauntlet climb, study spec, spec sheet, or ablation plan. General research planning and idea generation belong to research-depth or curious-claims instead."
 ---
 
 # Gauntlet
 
-Gauntlet turns one research claim into an executable Python spec. `mallochio/gauntlet` on `main` is the current home; `gepa.oa.study` in `mallochio/gepa` is older history and is not where new specs go. The installable package is `gauntlet-ml` (bare `gauntlet` is taken on PyPI). The memory server may have recent Gauntlet decisions; recall `gauntlet` if available. Read `README.md`, `examples/README.md`, and `docs/reference.md` in the Gauntlet repo when a field or rule is unclear.
+Gauntlet keeps the plan, budget, and held-out data of a research question honest from Python code. `mallochio/gauntlet` on `main` is the current home; `gepa.oa.study` in `mallochio/gepa` is older history and is not where new specs go. The installable package is `gauntlet-ml` (bare `gauntlet` is taken on PyPI). The memory server may have recent Gauntlet decisions; recall `gauntlet` if available. Read `README.md`, `examples/README.md`, and `docs/reference.md` in the Gauntlet repo when a field or rule is unclear.
 
 ## What Gauntlet is for
+
+Pick the smallest thing that fits: `Climb` to reach the highest metric, `Campaign.explored` and `finding` to look for something new in data, a `Study` to test one claim, and a `Brief` to test one question with several ideas or researchers.
 
 A `Study` names a falsifiable claim: two arms (baseline and treatment), one metric, a paired t-test at the confirm rung, preflight checks, and a ladder of increasingly expensive rungs. Only the last rung, confirm, reads held-out data, and it opens it once. A verdict (`CONFIRMED`, `REFUTED`, `INCONCLUSIVE`, `KILLED`, `UNPROMISING`, `UNAFFORDABLE`, `INADMISSIBLE`) goes into a hash-chained ledger.
 
@@ -84,6 +86,17 @@ uv run python -m studies.my_brief --approve "Name"    # a person, at a terminal
 For a plain `Study` there is no approval step. `register_study(study, run_dir)` writes the registration and spec hash without running a rung; `run_study` registers automatically before the first rung. A changed spec, even one seed, has a new hash: the same run directory raises `SpecChangedError`, and a campaign refuses it once its held-out items have been opened.
 
 After approval, build variants with `brief.variant(Arm(...), reason=..., kill_if=...)` (both strings are required and hashed). A variant may change only the treatment arm's open settings; changing a fixed setting or any lead end is refused. Run with `run_study(variant)` and pass neither `run_dir` nor `campaign` so it uses the brief's campaign. Record what an idea taught with `brief.learned(study, note)`. Promote one variant with `brief.promote(study, by=...)` only after its last development rung passed; only the promoted variant can run confirm and open held-out data. `brief.sheet()` shows the plan, variants, reasons, kill rules, dev effects by rung, verdicts, notes, and promotion.
+
+## Climb toward the best metric
+
+Copy `examples/climb.py`. `Climb(...)` fixes the metric, data, start, and `budget`; the first `climb.attempt(Arm(...), reason=...)` freezes them, and a later change raises `SpecChangedError`.
+
+- `budget` counts scoring runs. `2 * final_seeds` of them are held back for `finish`. Loop while `climb.remaining` is above zero, and use `climb.sheet()` to choose the next try.
+- Keep the defaults of one seed and no margin when ideas are plentiful and runs are scarce. Raise `seeds` or `margin` when each idea is expensive to invent.
+- A crashed try returns with `problem` set and uses budget. Fix the cause and attempt the same name again.
+- Only the source of `score` itself is frozen. Do not edit its helpers or data files during a climb; Gauntlet will not notice. If a try edits a training script, put its commit or file hash in the candidate.
+- `climb.finish()` opens the held-out data and ends the climb, so ask the person who owns the question before calling it. Report its `gain` and interval, never the best development score. The interval covers seeds, not the choice of held-out items.
+- A kept change is not evidence that the change works. To claim that it does, run a `Study` on new held-out items in the same campaign.
 
 ## Explore new data
 

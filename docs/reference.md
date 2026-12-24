@@ -435,6 +435,47 @@ before any idea runs a later rung. `open` says in words what the open settings d
 The statistics do not change: only the promoted variant opens the held-out data, once. A `Study`
 built without a brief keeps its spec hash, since `variant` enters the hash only when set.
 
+## `Climb`: raise a metric within a budget
+
+`Climb(name, metric, score, splits, start, budget, campaign, direction="higher", seeds=1, margin=0.0,
+final_seeds=5)` tries changes one after another. All arguments are keywords. `score(candidate, context)`
+has the same form as a Study's evaluator. `context.rung.label` is `"climb"` for a try and `"final"` for
+the held-out comparison, `context.rung.examples` is the split's size, and `context.rung.seeds` has no meaning.
+
+- `climb.attempt(arm, reason=...)` scores one candidate on the development split and returns a `ClimbTry`
+  with `score`, `kept`, and `problem`. The first attempt also scores the start. A try is kept when its mean
+  score over `seeds` runs beats the best so far by more than `margin`. Every try uses the same seed numbers, so
+  repeating a candidate does not draw new luck.
+- `climb.finish()` scores the start and the winner on the held-out split at `final_seeds` new seeds and
+  returns a `ClimbResult`: both means, the `gain` (positive is better), and its 95% paired t interval over
+  seeds, which does not count the choice of held-out items. It returns `None`, and leaves the held-out split closed, while no try has
+  beaten the start. After it opens the split, the climb takes no new tries.
+- `climb.remaining` is how many more tries fit in the budget. `climb.sheet()` renders the climb as Markdown.
+
+**Budget.** `budget` counts scoring runs, not time or money. `2 * final_seeds` runs are held back for
+`finish`. When the rest is spent, `attempt` raises `ClimbStoppedError`.
+
+**Resume and crashes.** Rerun the same script to resume: a name that has a score returns it without running.
+A crashed try returns with its `problem`, counts the runs it made, and runs again when attempted again. A
+try cut off by a kill counts all its seeds. If a held-out run crashes, `finish` raises
+`ClimbStoppedError`; call it again and it makes only the missing runs, past the budget if it must. Return a
+capped loss if divergence should count as a bad score instead of a crash.
+
+**What is frozen.** The first attempt freezes every argument except `campaign`. A later change raises
+`SpecChangedError`. Of the scoring code, only the source of `score` itself is compared, so an edit to a
+helper it calls or to a data file is not noticed. A new `name` starts a new climb with a new budget.
+
+**Candidates.** Use plain JSON values or functions. `finish` rebuilds a JSON winner from the record; for any
+other candidate, call `attempt` with it first in that process. If an agent edits a training script instead
+of settings, put the file's hash or the commit in the candidate, because Gauntlet does not see the edit.
+
+**Seeds and margin.** In a simulation (not kept in this repository) with a fixed number of runs and no shortage of ideas, one seed with no
+margin ended higher than three seeds with a margin, although more than half of the changes it kept did
+nothing or hurt. Raise `seeds` or `margin` when ideas are scarcer than runs.
+
+Several processes may attempt different tries of one climb at once, although each may score the start first.
+Call `finish` from one process.
+
 ## `Referee`: held-out data outside the researchers' machine
 
 `serve_referee(items, name="held-out", record="referee.jsonl", port=...)` runs a small HTTP server
