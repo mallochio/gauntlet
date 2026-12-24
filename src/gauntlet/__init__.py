@@ -16,6 +16,7 @@ The main public pieces are:
 
 * :mod:`gauntlet.brief` — a lead's frozen brief and the variants researchers try inside it.
 * :mod:`gauntlet.campaign` — every run for one question, its used items, and unconfirmed findings.
+* :mod:`gauntlet.climb` — hill climbing toward the best metric, with one held-out check of the winner.
 * :mod:`gauntlet.referee` — an outside referee that keeps the held-out items until the confirm rung.
 * :mod:`gauntlet.spec` — frozen study specs, arms, splits, and hashing.
 * :mod:`gauntlet.ladders` — named screen, scale, and confirm rungs for a ladder.
@@ -36,6 +37,8 @@ Nothing here depends on an LLM, NumPy, or an optional extra.
 
 from gauntlet.brief import Brief, Variant
 from gauntlet.campaign import Campaign
+from gauntlet.climb import Climb
+from gauntlet.climb_record import ClimbResult, ClimbTry
 from gauntlet.deciding import GauntletInternalError
 from gauntlet.gates import (
     GateAction,
@@ -74,13 +77,17 @@ from gauntlet.stats import (
 from gauntlet.study_check import StudyCheck, check_study
 from gauntlet.synthetic import PairedSample, Rung, SyntheticEffect, SyntheticEvaluator, analyze_sample
 from gauntlet.t_test import paired_t_test
-from gauntlet.verdict import BriefHoldError, SpecChangedError
+from gauntlet.verdict import BriefHoldError, ClimbStoppedError, SpecChangedError
 
 __all__ = [
     "Arm",
     "Brief",
     "BriefHoldError",
     "Campaign",
+    "Climb",
+    "ClimbResult",
+    "ClimbStoppedError",
+    "ClimbTry",
     "Referee",
     "RefereeError",
     "Variant",

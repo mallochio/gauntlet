@@ -52,6 +52,39 @@ refuses this repository, which uses SHA-256 commit IDs, so with uv clone first a
 `uv pip install ./gauntlet`. Gauntlet works on
 any ML code you can call from Python, and the examples start with language models.
 
+## Pick the smallest thing that fits
+
+| You want to | Use |
+| --- | --- |
+| Reach the highest metric you can | [`Climb`](#a-climb-raise-a-metric-within-a-budget) |
+| Look for something new in data | [`Campaign.explored` and `finding`](docs/reference.md#explore-findings-that-stay-unconfirmed) |
+| Test one claim | [`Study`](#a-study-is-a-claim-its-checks-and-a-ladder-of-runs) |
+| Test one question with several ideas or researchers | [`Brief`](#a-brief-the-lead-fixes-the-ends-researchers-invent-the-means) |
+
+They can share a campaign directory, which refuses as held-out data any item that something in it already
+opened, developed on, or explored. The one exception is an approved brief: its campaign takes no climb or
+separate study.
+
+## A climb: raise a metric within a budget
+
+```python
+from gauntlet import Arm, Climb
+
+climb = Climb(
+    name="tiny-lm", metric="loss", direction="lower", score=evaluate, splits=splits,
+    start=Arm("start", {"lr": 0.1}), budget=120, campaign="runs/tiny-lm",
+)
+climb.attempt(Arm("cosine", {"lr": 0.1, "schedule": "cosine"}), reason="the loss still falls at the end")
+climb.finish()        # scores the start and the winner on held-out data, once
+print(climb.sheet())  # every try, its reason, its score, kept or not, and the held-out result
+```
+
+Each try is scored on development data and kept when it beats the best so far. The best development score
+is too high, because it was picked for being high, so report only the held-out result. A kept change is not
+evidence that the change works; test it with a `Study`. Run a small one that really trains with
+`uv run python -m examples.climb --run`; [the reference](docs/reference.md#climb-raise-a-metric-within-a-budget)
+has the rules.
+
 ## A study is a claim, its checks, and a ladder of runs
 
 This is the whole quickstart study. Your `score` function trains and scores one arm, for one seed, at

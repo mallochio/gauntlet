@@ -13,13 +13,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, is_dataclass
 from decimal import Decimal
 from enum import Enum
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any, cast
 
-from gauntlet.entities import EvaluationResult
+from gauntlet.entities import Claim, EvaluationResult
 from gauntlet.item_scores import SCORE_LIMIT, run_problem
-
-if TYPE_CHECKING:
-    from gauntlet.spec import Study
 
 INFO_TEXT_LIMIT = 100_000
 REASON_TEXT_LIMIT = 200
@@ -99,11 +96,11 @@ def _cost_problem(info: Any) -> str | None:
     )
 
 
-def result_problem(study: Study, result: Any, rung: str, runs: dict[str, dict[str, Any]]) -> str | None:
+def result_problem(claim: Claim, result: Any, rung: str, runs: dict[str, dict[str, Any]]) -> str | None:
     """Return why an evaluator result is unusable, if it is."""
     if not isinstance(result, EvaluationResult):
         return f"evaluator returned {type(result).__name__}, expected EvaluationResult"
-    required = {study.claim.metric, *(guard.name for guard in study.claim.guards)}
+    required = {claim.metric, *(guard.name for guard in claim.guards)}
     missing = sorted(required.difference(result.metrics))
     if missing:
         return f"evaluator did not return metrics {missing}"
@@ -117,7 +114,7 @@ def result_problem(study: Study, result: Any, rung: str, runs: dict[str, dict[st
     cost = _cost_problem(result.info)
     if cost is not None:
         return cost
-    if study.claim.covers == "seeds_and_items":
+    if claim.covers == "seeds_and_items":
         scores = result.info.get("item_scores") if isinstance(result.info, dict) else None
         for item, score in scores.items() if isinstance(scores, Mapping) else ():
             if isinstance(score, (int, float)) and not _usable(score):

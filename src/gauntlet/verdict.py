@@ -25,6 +25,10 @@ class BriefHoldError(RuntimeError):
     """
 
 
+class ClimbStoppedError(RuntimeError):
+    """Raised when a climb cannot go on: its budget is spent, it is finished, its data was used, or a needed run crashed."""
+
+
 @dataclass(frozen=True)
 class StudyResult:
     """The verdict read back from the ledger."""
