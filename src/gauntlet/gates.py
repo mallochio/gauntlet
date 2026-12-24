@@ -3,25 +3,14 @@
 A study walks a ladder of increasing compute. Each rung computes a paired interval and decides: promote, kill,
 extend, stop as unaffordable, or stop as unpromising because it measured no gain. Only the first screen may kill
 for a small effect; later screens promote on a positive point estimate, and the confirm rung uses a paired t-test.
-A growing effect is never killed by the first screen for being small; later screens kill it only when the slope of
-effect against log compute has an interval entirely at or below zero.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 
 from gauntlet.stats import EffectEstimate, fits, power_needs, power_of_test, seeds_for_power
-from gauntlet.trend import TrendPoint, fit_trend
-
-
-class EffectType(str, Enum):
-    """How the true effect changes across the compute ladder."""
-
-    CONSTANT = "constant"
-    GROWS = "grows"
 
 
 class GateAction(str, Enum):
@@ -57,9 +46,6 @@ class GateConfig:
     futility_fraction: float = 0.5
     sd_safety_margin: float = 1.05
     max_seeds: int | None = None
-    effect_type: EffectType = EffectType.CONSTANT
-    reference_scale: float = 1.0
-    growth_exponent: float = 0.5
 
     def __post_init__(self) -> None:
         """Reject thresholds outside their ranges."""
@@ -88,29 +74,6 @@ class GateDecision:
     futility_threshold: float
     power: float
     required_seeds: int
-
-
-def expected_effect(
-    effect_type: EffectType,
-    smallest_effect: float,
-    scale: float,
-    reference_scale: float,
-    growth_exponent: float,
-) -> float:
-    """Return the expected effect at ``scale`` under the claim's effect model."""
-    if smallest_effect <= 0:
-        raise ValueError(f"smallest_effect must be positive, got {smallest_effect}")
-    if scale <= 0:
-        raise ValueError(f"scale must be positive, got {scale}")
-    if reference_scale <= 0:
-        raise ValueError(f"reference_scale must be positive, got {reference_scale}")
-    if effect_type is EffectType.CONSTANT:
-        return smallest_effect
-    if effect_type is EffectType.GROWS:
-        if growth_exponent <= 0:
-            raise ValueError(f"grows effects need a positive growth_exponent, got {growth_exponent}")
-        return smallest_effect * (scale / reference_scale) ** growth_exponent
-    raise ValueError(f"unknown effect type: {effect_type!r}")
 
 
 def _planning_sd(design_sd: float, inflation: float) -> float:
@@ -183,10 +146,9 @@ def _first_screen(
     threshold: float,
     power: float,
     required: int,
-    effect_type: EffectType,
 ) -> GateDecision:
     """Apply the first screen's lenient promote and effect-size kill rules."""
-    if effect_type is EffectType.CONSTANT and analysis.ci_high < expected:
+    if analysis.ci_high < expected:
         reason = f"first-screen upper bound {analysis.ci_high:.4g} is below smallest_effect {expected:.4g}"
         return GateDecision(GateAction.KILL, Verdict.KILLED, reason, expected, threshold, power, required)
     if analysis.estimate <= 0:
@@ -222,25 +184,6 @@ def _later_screen(
     return GateDecision(GateAction.PROMOTE, None, "guards hold at the later rung", expected, threshold, power, required)
 
 
-def _trend_reason(
-    analysis: EffectEstimate,
-    scale: float,
-    trend: Sequence[TrendPoint],
-    config: GateConfig,
-    first_screen: bool,
-) -> str | None:
-    """Return a kill reason when a growing effect's slope upper bound is at or below zero."""
-    if first_screen or config.effect_type is not EffectType.GROWS:
-        return None
-    fit = fit_trend([*trend, TrendPoint(scale, analysis)], confidence=1.0 - config.alpha)
-    if fit is None or fit.ci_high > 0.0:
-        return None
-    return (
-        f"growing-effect trend: slope {fit.slope:.4g} with confidence interval "
-        f"[{fit.ci_low:.4g}, {fit.ci_high:.4g}] over {fit.rungs} rungs has an upper bound at or below 0"
-    )
-
-
 def _apply_screen(
     analysis: EffectEstimate,
     expected: float,
@@ -254,7 +197,7 @@ def _apply_screen(
 ) -> GateDecision:
     """Route a rung to the first-screen or later-screen rules."""
     if first_screen:
-        return _first_screen(analysis, expected, threshold, power, required, config.effect_type)
+        return _first_screen(analysis, expected, threshold, power, required)
     return _later_screen(
         analysis,
         expected,
@@ -270,25 +213,18 @@ def _apply_screen(
 def decide_gate(
     analysis: EffectEstimate,
     *,
-    scale: float,
     config: GateConfig,
     design_sd: float,
     has_next_rung: bool,
     next_rung_affordable: bool,
     first_screen: bool = True,
     guard_violations: tuple[str, ...] = (),
-    trend: Sequence[TrendPoint] = (),
 ) -> GateDecision:
     """Apply the promote, kill, extend, unaffordable, and unpromising rules at one rung."""
-    expected = expected_effect(
-        config.effect_type, config.smallest_effect, scale, config.reference_scale, config.growth_exponent
-    )
+    expected = config.smallest_effect
     threshold = config.futility_fraction * expected
     sd = _planning_sd(design_sd, config.sd_safety_margin)
     decision, power, required = _power_gate(expected, threshold, sd, analysis, config)
-    trend_reason = _trend_reason(analysis, scale, trend, config, first_screen)
-    if trend_reason is not None:
-        return GateDecision(GateAction.KILL, Verdict.KILLED, trend_reason, expected, threshold, power, required)
     if guard_violations:
         reason = "guard violated: " + "; ".join(guard_violations)
         return GateDecision(GateAction.KILL, Verdict.KILLED, reason, expected, threshold, power, required)

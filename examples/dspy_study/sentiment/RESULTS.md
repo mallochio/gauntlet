@@ -5,6 +5,9 @@
 is +0.3074 to +0.3732, entirely above zero and above the study's 0.1 design
 target. The ledger has 36 counted runs and 943 measured model calls.
 
+The study ran on Gauntlet's DSPy layer, which has since been removed; its code is in the history up to `ca9b5e6`.
+Two tests of the current runner replay the ledgers kept here.
+
 ## What was registered
 
 - **Program:** `dspy.Predict(Sentiment)`, one predictor that maps a sentence to

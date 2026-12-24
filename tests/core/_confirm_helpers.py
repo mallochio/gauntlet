@@ -17,13 +17,12 @@ from gauntlet import (
     SyntheticArmEvaluator,
     split_disjointness_check,
 )
-from gauntlet.gates import EffectType
 from gauntlet.simulation import default_ladder, effect_for_sd_ratio
 
 
 def make_effect():
     """Return the synthetic effect used by confirm-mode tests."""
-    return effect_for_sd_ratio(0.25, EffectType.CONSTANT, magnitude=0.2)
+    return effect_for_sd_ratio(0.25, magnitude=0.2)
 
 
 def make_study(

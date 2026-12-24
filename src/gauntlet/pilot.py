@@ -8,7 +8,6 @@ from gauntlet.entities import Arm, EvaluationResult, RunContext, Split, as_evalu
 from gauntlet.estimates import sample_sd
 from gauntlet.item_baseline import pilot_lines
 from gauntlet.item_scores import recorded_item_scores, shape_problem
-from gauntlet.search import Search
 from gauntlet.seed_reuse import rung_first_seed
 
 if TYPE_CHECKING:
@@ -29,7 +28,7 @@ def _pilot_result(study: Study, arm: Arm, context: RunContext) -> tuple[Evaluati
 def pilot_run(study: Study, seeds: int = 2) -> tuple[dict[str, dict[str, float]], float | None, list[str]]:
     """Evaluate a few paired seeds on the first rung and return metrics, SD, and what the item scores show."""
     rung = study.ladder.rungs[0]
-    arms = (study.baseline,) if isinstance(study.treatment, Search) else (study.baseline, study.treatment)
+    arms = (study.baseline, study.treatment)
     metrics: dict[str, dict[str, float]] = {arm.name: {} for arm in arms}
     items: dict[str, list[dict[str, float]]] = {arm.name: [] for arm in arms}
     scores: dict[str, list[float | None]] = {arm.name: [] for arm in arms}
@@ -44,13 +43,12 @@ def pilot_run(study: Study, seeds: int = 2) -> tuple[dict[str, dict[str, float]]
             metrics[arm.name] = {str(key): float(value) for key, value in evaluated.metrics.items()}
             items[arm.name].append(recorded_item_scores(evaluated.info))
             scores[arm.name].append(evaluated.metrics.get(study.claim.metric))
-        if len(arms) == 2:
-            claim = [metrics[arm.name].get(study.claim.metric, 0.0) for arm in arms]
-            deltas.append(claim[1] - claim[0])
+        claim = [metrics[arm.name].get(study.claim.metric, 0.0) for arm in arms]
+        deltas.append(claim[1] - claim[0])
     observed = sample_sd(deltas) if len(deltas) > 1 else None
     span = f"{first}-{first + seeds - 1}"
     subject = f"{seeds} paired seeds {span} on {rung.label}; observed paired SD {observed or 0:.4g}"
-    line = f"  pilot        {subject}" if len(arms) == 2 else "  pilot        search treatment resolved at run"
+    line = f"  pilot        {subject}"
     canaries = [
         *_seed_lines(scores, span, study.claim.covers),
         *_split_lines(study, first, scores[study.baseline.name][0]),

@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from gauntlet.gates import EffectType, expected_effect
 from gauntlet.item_baseline import CHECK_NOTE
 from gauntlet.item_power import assumption_line, items_floor, planning_item_sd, too_few_items_lines
 from gauntlet.ladder_power import PowerPlan, ladder_power, required_seeds
@@ -14,7 +13,6 @@ from gauntlet.preflight_run import preflight_lines
 from gauntlet.seed_reuse import seed_reuse_lines
 from gauntlet.stats import fits, seeds_for_power
 from gauntlet.t_test import one_sided_null_rate
-from gauntlet.trend import GrowthPower, growth_power
 from gauntlet.validation import near_duplicate_warning
 
 if TYPE_CHECKING:
@@ -68,33 +66,6 @@ def _rung_lines(study: Study) -> list[str]:
     return lines
 
 
-def _effect_lines(study: Study) -> list[str]:
-    """Return the declared effect model and what a growing plan needs."""
-    ladder = study.ladder
-    if ladder.effect_over_compute == "constant":
-        return ["  effect       constant; every rung tests the same smallest_effect"]
-    before_confirm = ladder.rungs[:-1]
-    scales = ", ".join(f"{rung.scale:g}" for rung in before_confirm)
-    lines = [
-        f"  effect       grows with compute (exponent {ladder.growth_exponent:g})",
-        (
-            f"    needs at least two rungs at different compute before the confirm rung; "
-            f"this plan has {len(before_confirm)} at scales {scales}"
-        ),
-        "    slope = change in effect per unit of log compute; its confidence interval is the range the data allow",
-        "    CONFIRMED needs the confirm interval above 0 and the growth slope's interval above 0",
-        "    the slope uses the development rungs only, so a held-out difference cannot pass as growth",
-        "    later rungs kill only when the slope's upper bound is at or below 0",
-    ]
-    confirm = ladder.rungs[-1]
-    if before_confirm[-1].scale < confirm.scale:
-        lines.append(
-            f"    the slope stops at scale {before_confirm[-1].scale:g}; add a scale rung at {confirm.scale:g}, "
-            "the confirm rung's scale, to measure growth over the whole ladder"
-        )
-    return lines
-
-
 def _extension_lines(study: Study) -> list[str]:
     """Return a note when any rung can extend past its first seed batch."""
     extended = [rung for rung in study.ladder.rungs if rung.cap > rung.seeds]
@@ -110,8 +81,6 @@ def _power_plan(study: Study) -> PowerPlan:
     """Return the declared power inputs for the whole-ladder simulation."""
     return PowerPlan(
         rungs=study.ladder.rungs,
-        effect_over_compute=study.ladder.effect_over_compute,
-        growth_exponent=study.ladder.growth_exponent,
         smallest_effect=study.claim.smallest_effect,
         alpha=study.claim.alpha,
         target_power=study.claim.target_power,
@@ -191,57 +160,6 @@ def _power_lines(study: Study) -> list[str]:
     return lines if plan.item_sd is None else [*lines, CHECK_NOTE]
 
 
-def _growth_estimate(study: Study) -> GrowthPower | None:
-    """Return the growth test's expected slope and power over the development rungs at the declared noise."""
-    reference = study.ladder.rungs[-1].scale
-    rungs = study.ladder.rungs[:-1]
-    effects = [
-        expected_effect(
-            EffectType.GROWS, study.claim.smallest_effect, rung.scale, reference, study.ladder.growth_exponent
-        )
-        for rung in rungs
-    ]
-    return growth_power(
-        effects,
-        [rung.scale for rung in rungs],
-        rungs[0].seeds,
-        study.claim.expected_seed_sd,
-        alpha=study.claim.alpha,
-        target_power=study.claim.target_power,
-    )
-
-
-def _growth_lines(study: Study) -> list[str]:
-    """Return the growth test's expected slope and power at the declared noise."""
-    if study.ladder.effect_over_compute != "grows":
-        return []
-    rungs = study.ladder.rungs
-    power = _growth_estimate(study)
-    if power is None:
-        return ["  growth test  could not estimate power from these rungs"]
-    lines = [
-        f"  growth test  {power.rungs} development rungs, {rungs[0].seeds} seeds: expected slope {power.slope:.4g}, "
-        f"standard error {power.standard_error:.4g}, power about {power.power:.0%}"
-    ]
-    if power.required_seeds is None:
-        lines.append(
-            "    the growth test cannot reach the target power at these rungs; add a rung at a different scale "
-            "or raise smallest_effect"
-        )
-    elif power.required_seeds > rungs[-1].seeds:
-        lines.append(
-            f"    needs {power.required_seeds} seeds per rung for {study.claim.target_power:.0%} power on the growth test alone; "
-            f"confirm has {rungs[-1].seeds}."
-        )
-        lines.append("    the whole-ladder power line above is the plan-level answer; raise seeds or add a rung.")
-    else:
-        lines.append(f"    needs {power.required_seeds} seeds per rung; ok")
-    if any(rung.cap > rung.seeds for rung in rungs[:-1]):
-        lines.append("    earlier rungs can extend to their caps; that can raise growth power")
-    lines.append('    if you only claim a positive effect, use effect_over_compute="constant"')
-    return lines
-
-
 def _skew_lines(study: Study) -> list[str]:
     """Return what the run does when a few seeds differ sharply from the rest."""
     if study.claim.skew_check == "block":
@@ -279,10 +197,9 @@ def check_study(study: Study, *, pilot: bool = True) -> StudyCheck:
     lines.extend(_purpose_lines(study))
     lines.extend(_rung_lines(study))
     lines.extend(seed_reuse_lines(study.ladder))
-    lines.extend(_effect_lines(study))
+    lines.append("  effect       constant; every rung tests the same smallest_effect")
     lines.extend(_extension_lines(study))
     lines.extend(_power_lines(study))
-    lines.extend(_growth_lines(study))
     lines.extend(_skew_lines(study))
     lines.extend(_split_lines(study))
     metrics: dict[str, dict[str, float]] = {}

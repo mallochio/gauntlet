@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from gauntlet import Claim, Ladder, run_study
-from gauntlet.gates import EffectType, Verdict
+from gauntlet.gates import Verdict
 from gauntlet.monte_carlo import (
     NOISES,
     SimulatedSeeds,
@@ -44,11 +44,10 @@ def test_default_ladder_is_six_six_six() -> None:
 
 def test_effect_for_sd_ratio_matches_the_declared_per_seed_sd() -> None:
     for ratio in (0.25, 0.80, 2.00):
-        for effect_type in (EffectType.CONSTANT, EffectType.GROWS):
-            evaluator = SyntheticEvaluator(effect_for_sd_ratio(ratio, effect_type))
+        evaluator = SyntheticEvaluator(effect_for_sd_ratio(ratio))
 
-            for rung in default_ladder():
-                assert evaluator.design_sd(rung) == pytest.approx(ratio * DEFAULT_MIN_EFFECT)
+        for rung in default_ladder():
+            assert evaluator.design_sd(rung) == pytest.approx(ratio * DEFAULT_MIN_EFFECT)
 
 
 @pytest.mark.parametrize("noise", NOISES)

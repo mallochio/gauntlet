@@ -54,7 +54,7 @@ jobs:
         run: .venv-core/bin/python -m pytest -m "not llm_live and not extra"
 
   full:
-    name: Locked GEPA and DSPy extras, Python ${{ matrix.python-version }}
+    name: Locked development environment, Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -80,15 +80,8 @@ jobs:
           PYTHON_VERSION: ${{ matrix.python-version }}
         run: uv sync --locked -p "$PYTHON_VERSION"
 
-      - name: Run every default test, DSPy and GEPA included
+      - name: Run every default test
         run: uv run --no-sync pytest -m "not llm_live and not extra" -rs
-
-      - name: Run the offline DSPy starter as its README writes it
-        env:
-          PYTHON_VERSION: ${{ matrix.python-version }}
-        run: |
-          uv run -p "$PYTHON_VERSION" --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --check
-          uv run -p "$PYTHON_VERSION" --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --campaign runs/offline
 
       - name: Type-check and lint the package
         run: |

@@ -49,8 +49,7 @@ uv run python -m examples.template --seeds 12 --campaign runs/sft
 **Installing it as a library.** `gauntlet-ml` is not on PyPI yet, so `pip install gauntlet-ml` fails.
 `pip install "gauntlet-ml @ git+https://github.com/mallochio/gauntlet"` works. uv's built-in git client
 refuses this repository, which uses SHA-256 commit IDs, so with uv clone first and run
-`uv pip install ./gauntlet`. Two extras are optional: `[dspy]` adds studies of DSPy programs, and
-`[gepa]` adds a search step that runs GEPA's `optimize_anything` before the study. Gauntlet works on
+`uv pip install ./gauntlet`. Gauntlet works on
 any ML code you can call from Python, and the examples start with language models.
 
 ## A study is a claim, its checks, and a ladder of runs
@@ -182,7 +181,6 @@ Gauntlet is the better way for a person to work interactively with an agent.
   described above.
 - A study compares two arms on one metric with a paired t-test, with one look at held-out data. There is
   no multi-arm design and no equivalence test.
-- DSPy studies cannot be briefed yet.
 - The three example briefs are drafts. Their claim numbers are guesses until a CPU pilot measures them.
 - On Windows the folder and campaign locks are skipped, so run one process per campaign.
 - [The guide's limits](examples/README.md#limits) and [the reference](docs/reference.md#known-limits) list the
@@ -211,7 +209,6 @@ that it works.
 - [The reference](docs/reference.md): every field, check, and cause of every verdict.
 - [Release checks](docs/releases.md): compare pinned drafts before upgrading a research project.
 - [The briefs](examples/briefs/README.md): three draft briefs for agent researchers, each with a Markdown twin.
-- [The DSPy layer](src/gauntlet/dspy/README.md): studies of DSPy programs.
 
 Gauntlet started as `gepa.oa.study` in a fork of [GEPA](https://github.com/gepa-ai/gepa) and keeps
-that history. It imports GEPA only for the optional search step and copies no GEPA code.
+that history. It copies no GEPA code.

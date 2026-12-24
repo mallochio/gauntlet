@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from gauntlet.entities import Arm, RunContext, _StudyCheckContext
 from gauntlet.preflight import CheckResult, FingerprintedCheck, PreflightCheck
 from gauntlet.preflight.core import _study_check
-from gauntlet.search import Search
 from gauntlet.synthetic import Rung
 
 if TYPE_CHECKING:
@@ -33,18 +32,9 @@ def hashes_a_file(check: PreflightCheck) -> bool:
 
 
 def _plan(study: Study) -> list[tuple[Rung, Arm, bool]]:
-    """Return each rung and arm the run would preflight before the search winner is known.
-
-    The flag is true when the run reaches the check whatever the earlier rungs do: the first rung's checks,
-    and a search treatment's seed, which the run checks before its ladder starts.
-    """
+    """Return each rung and arm the run would preflight, and whether it reaches that check whatever the earlier rungs do."""
     first = study.ladder.rungs[0]
-    plan = [(rung, study.baseline, rung is first) for rung in study.ladder.rungs]
-    treatment = study.treatment
-    if not isinstance(treatment, Search):
-        return plan + [(rung, treatment, rung is first) for rung in study.ladder.rungs]
-    rung = next(rung for rung in study.ladder.rungs if rung.label == treatment.rung)
-    return [*plan, (rung, Arm("search-seed", treatment.seed), True)]
+    return [(rung, arm, rung is first) for arm in (study.baseline, study.treatment) for rung in study.ladder.rungs]
 
 
 def preflight_lines(study: Study) -> tuple[list[str], bool]:
@@ -57,13 +47,7 @@ def preflight_lines(study: Study) -> tuple[list[str], bool]:
     ]
     if not failed:
         note = "checks may call the evaluator, which can spend compute and write files"
-        scope = "for each arm at every rung"
-        if isinstance(study.treatment, Search):
-            scope = (
-                f"for the baseline at every rung and the search seed at {study.treatment.rung}; "
-                "the search winner is checked when the run finds it"
-            )
-        return [f"  preflight    {len(study.preflight)} checks passed {scope}; {note}"], True
+        return [f"  preflight    {len(study.preflight)} checks passed for each arm at every rung; {note}"], True
     lines = [line for _, line in failed]
     if any(certain for certain, _ in failed):
         header = "  preflight    a run would end INADMISSIBLE at its first failing check; the pilot did not run"

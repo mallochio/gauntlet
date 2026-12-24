@@ -17,7 +17,6 @@ from gauntlet import (
     Claim,
     Ledger,
     PreflightCheck,
-    Search,
     SpecChangedError,
     Split,
     Splits,
@@ -140,23 +139,6 @@ def test_a_script_in_a_namespace_package_is_named_as_python_imports_it(tmp_path,
     script.__spec__ = None
 
     assert list(harness_modules([script])) == ["ns_pkg.launch"]
-
-
-def test_the_dry_run_states_the_claim_and_checks_the_search_seed() -> None:
-    @check("my: seed is valid")
-    def valid_seed(settings, run):
-        return CheckResult(settings != "bad-seed" or run.rung.label != "search-screen", "seed is invalid")
-
-    on_second = ladder(screen(1), screen(2, label="search-screen"), confirm(3), seeds=4, items=12)
-    study = replace(_study(valid_seed), treatment=Search(seed="bad-seed", rung="search-screen"), ladder=on_second)
-    lines = str(study.check(pilot=False)).splitlines()
-
-    assert lines[1:3] == [
-        "  claim        The treatment raises the score.",
-        "  metric       score, higher is better; smallest effect 0.05",
-    ]
-    assert "    FAILED my: seed is valid (search-seed on search-screen): seed is invalid" in lines
-    assert "  preflight    a run would end INADMISSIBLE at its first failing check; the pilot did not run" in lines
 
 
 class _Holder:

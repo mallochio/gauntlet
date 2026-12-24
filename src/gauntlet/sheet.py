@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from gauntlet.seed_reuse import rung_first_seed
 
 if TYPE_CHECKING:
-    from gauntlet.spec import Study
+    from gauntlet.spec import Arm, Study
 
 RULES = (
     "Every rung but the last reads only the development split. The held-out split is opened once, at the "
@@ -26,13 +26,11 @@ def _number(value: float) -> str:
     return f"{value:g}"
 
 
-def _arm(label: str, arm: Any) -> str:
+def _arm(label: str, arm: Arm) -> str:
     """Render one arm as a list item, with what it changes when the spec says so."""
-    change = getattr(arm, "change", "")
-    if hasattr(arm, "candidate"):
-        detail = f": {change}" if change else f": `{arm.candidate!r}`"
-        return f"- **{label}** `{arm.name}`{detail}"
-    return f"- **{label}** the winner of a `{arm.engine}` search from `{arm.seed!r}` on the `{arm.rung}` rung"
+    change = arm.change
+    detail = f": {change}" if change else f": `{arm.candidate!r}`"
+    return f"- **{label}** `{arm.name}`{detail}"
 
 
 def _claim_lines(study: Study) -> list[str]:
@@ -71,8 +69,6 @@ def _ladder_lines(study: Study) -> list[str]:
         rows.append(
             f"\nThe confirm rung uses new seed numbers, from {rung_first_seed(ladder, confirm)}, after every development seed."
         )
-    if ladder.effect_over_compute == "grows":
-        rows.append("\nThe claim is that the effect grows with compute, so the slope must also rise.")
     if ladder.budget is not None:
         rows.append(f"\nBudget: {_number(ladder.budget)} cost units.")
     return rows

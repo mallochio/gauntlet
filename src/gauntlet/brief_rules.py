@@ -23,11 +23,6 @@ from gauntlet.verdict import BriefHoldError, StudyResult, _record_verdict
 _MEANS = ("name", "treatment", "variant")
 
 
-def core_of(study: Any) -> Any:
-    """Return the core Study behind a DSPy study, or the study itself."""
-    return getattr(study, "core", study)
-
-
 def sha(value: Any) -> str:
     """Return the SHA-256 of a value's canonical JSON."""
     return hashlib.sha256(canonical_json(value).encode()).hexdigest()
@@ -35,7 +30,7 @@ def sha(value: Any) -> str:
 
 def ends(study: Any) -> dict[str, str]:
     """Return a hash of each part of the spec a variant may not change: everything but its name and treatment."""
-    return {key: sha(value) for key, value in core_of(study).spec_payload().items() if key not in _MEANS}
+    return {key: sha(value) for key, value in study.spec_payload().items() if key not in _MEANS}
 
 
 def fixed_problem(candidate: Any, fixed: Mapping[str, Any]) -> str | None:

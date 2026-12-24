@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from dataclasses import replace
 from pathlib import Path
 
 from gauntlet import (
@@ -13,7 +12,6 @@ from gauntlet import (
     EvaluationResult,
     Guard,
     Ladder,
-    Ledger,
     Rung,
     RunContext,
     Split,
@@ -22,12 +20,10 @@ from gauntlet import (
     run_study,
 )
 from gauntlet.gates import (
-    EffectType,
     GateAction,
     GateConfig,
     Verdict,
     decide_gate,
-    expected_effect,
 )
 from gauntlet.stats import EffectEstimate
 
@@ -39,8 +35,6 @@ def _estimate(estimate: float, ci_low: float, ci_high: float, n_units: int = 80)
 def _decide(
     analysis: EffectEstimate,
     *,
-    scale: float = 16.0,
-    effect_type: EffectType = EffectType.CONSTANT,
     design_sd: float = 0.3,
     has_next_rung: bool = True,
     next_rung_affordable: bool = True,
@@ -48,16 +42,9 @@ def _decide(
     config: GateConfig | None = None,
     guard_violations: tuple[str, ...] = (),
 ):
-    active = replace(
-        config or GateConfig(smallest_effect=0.1, max_seeds=100),
-        effect_type=effect_type,
-        reference_scale=16.0,
-        growth_exponent=0.5,
-    )
     return decide_gate(
         analysis,
-        scale=scale,
-        config=active,
+        config=config or GateConfig(smallest_effect=0.1, max_seeds=100),
         design_sd=design_sd,
         has_next_rung=has_next_rung,
         next_rung_affordable=next_rung_affordable,
@@ -136,25 +123,9 @@ def test_guard_violation_kills_at_any_rung() -> None:
     assert "guard violated" in decision.reason
 
 
-def test_grows_first_screen_does_not_kill_for_a_small_effect() -> None:
-    decision = _decide(
-        _estimate(estimate=0.01, ci_low=-0.01, ci_high=0.02, n_units=10),
-        scale=1.0,
-        effect_type=EffectType.GROWS,
-        design_sd=0.4,
-        first_screen=True,
-        config=GateConfig(smallest_effect=0.1, max_seeds=5000),
-    )
-
-    assert decision.expected_effect == pytest.approx(0.025)
-    assert decision.action is GateAction.PROMOTE
-
-
 def test_constant_first_screen_uses_the_full_smallest_effect() -> None:
     decision = _decide(
         _estimate(estimate=0.0, ci_low=-0.01, ci_high=0.04),
-        scale=1.0,
-        effect_type=EffectType.CONSTANT,
         first_screen=True,
     )
 
@@ -173,12 +144,6 @@ def test_unaffordable_next_rung_stops_with_unaffordable_verdict() -> None:
     assert "exceeds budget" in decision.reason
 
 
-def test_expected_effect_follows_the_grows_power_law() -> None:
-    assert expected_effect(EffectType.CONSTANT, 0.1, 1.0, 16.0, 0.5) == pytest.approx(0.1)
-    assert expected_effect(EffectType.GROWS, 0.1, 4.0, 16.0, 0.5) == pytest.approx(0.05)
-    assert expected_effect(EffectType.GROWS, 0.1, 16.0, 16.0, 0.5) == pytest.approx(0.1)
-
-
 def test_invalid_gate_configs_are_rejected() -> None:
     with pytest.raises(ValueError, match="smallest_effect must be positive"):
         GateConfig(smallest_effect=0.0)
@@ -191,9 +156,7 @@ def test_gate_rejects_non_positive_design_sd() -> None:
         _decide(_estimate(estimate=0.0, ci_low=-0.1, ci_high=0.1), design_sd=0.0)
 
 
-def _guarded(
-    *, broken: bool, effect_over_compute: str = "grows", budget: float | None = None, cost: float | None = None
-) -> Study:
+def _guarded(*, broken: bool, budget: float | None = None, cost: float | None = None) -> Study:
     """Return a study whose treatment gains on the score and, when ``broken``, is 0.5 worse on latency."""
 
     def evaluate(candidate: str, context: RunContext) -> EvaluationResult:
@@ -210,22 +173,8 @@ def _guarded(
         evaluate,
         Splits(Split("dev", tuple(range(48))), Split("held-out", tuple(range(48, 96)))),
         Claim(smallest_effect=0.1, expected_seed_sd=0.05, guards=(Guard("latency", 0.1, "lower"),)),
-        Ladder(rungs=rungs, effect_over_compute=effect_over_compute, budget=budget),
+        Ladder(rungs=rungs, budget=budget),
     )
-
-
-def test_a_measured_guard_failure_kills_before_the_gates_power_stop(tmp_path: Path) -> None:
-    """A growing claim expects half its effect at the screen, so the gate's power check stops that rung.
-
-    Construction and the pre-rung stop check power at smallest_effect, so this plan builds and the screen runs.
-    """
-    healthy = run_study(_guarded(broken=False), tmp_path / "healthy")
-    broken = run_study(_guarded(broken=True), tmp_path / "broken")
-
-    assert (healthy.verdict, healthy.reason) == (Verdict.UNAFFORDABLE, "power check needs 9 seeds, cap is 6")
-    assert broken.verdict is Verdict.KILLED
-    assert broken.reason == "guard violated: latency: 0.5 worse than allowed 0.1"
-    assert Ledger.open(broken.ledger_path).sealed_open_count() == 0
 
 
 def test_a_measured_guard_failure_kills_before_an_overspent_budget_stops_the_study(tmp_path: Path) -> None:
@@ -234,8 +183,8 @@ def test_a_measured_guard_failure_kills_before_an_overspent_budget_stops_the_stu
     The budget stop runs before a rung's first seed and reserves its whole seed cap, so it never stops a rung
     whose guard is measured: that rung's gate reads the guard first, and the stop only reaches the next rung.
     """
-    healthy = run_study(_guarded(broken=False, effect_over_compute="constant", budget=7.0, cost=1.0), tmp_path / "ok")
-    broken = run_study(_guarded(broken=True, effect_over_compute="constant", budget=7.0, cost=1.0), tmp_path / "bad")
+    healthy = run_study(_guarded(broken=False, budget=7.0, cost=1.0), tmp_path / "ok")
+    broken = run_study(_guarded(broken=True, budget=7.0, cost=1.0), tmp_path / "bad")
 
     assert healthy.verdict is Verdict.UNAFFORDABLE
     assert healthy.reason.startswith("rung cost up to 2 exceeds remaining budget")

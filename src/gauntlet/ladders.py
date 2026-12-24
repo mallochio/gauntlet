@@ -72,8 +72,6 @@ def ladder(
     items: int,
     first_seed: int = 0,
     budget: float | None = None,
-    effect_over_compute: str = "constant",
-    growth_exponent: float = 0.5,
 ) -> Ladder:
     """Return a Ladder of these rungs, each running ``seeds`` seeds and scoring ``items`` items.
 
@@ -86,8 +84,6 @@ def ladder(
     rungs = tuple(_rung(step, seeds, items, first) for step in steps)
     return Ladder(
         rungs=rungs,
-        effect_over_compute=effect_over_compute,
-        growth_exponent=growth_exponent,
         first_seed=first_seed,
         budget=budget,
     )

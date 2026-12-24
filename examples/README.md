@@ -21,12 +21,10 @@ You need a little Python and some machine learning. The
 
 ## Install
 
-`gauntlet-ml` is not on PyPI yet, so install it from the repository. The core needs only the standard library; the optional extras add the DSPy and GEPA layers.
+`gauntlet-ml` is not on PyPI yet, so install it from the repository. It needs only the standard library.
 
 ```bash
-pip install "gauntlet-ml @ git+https://github.com/mallochio/gauntlet"           # the core
-pip install "gauntlet-ml[dspy] @ git+https://github.com/mallochio/gauntlet"     # adds the DSPy study layer
-pip install "gauntlet-ml[gepa] @ git+https://github.com/mallochio/gauntlet"     # adds the GEPA search step
+pip install "gauntlet-ml @ git+https://github.com/mallochio/gauntlet"
 ```
 
 uv's built-in git client refuses this repository because it uses SHA-256 commit IDs. With uv, clone it first and install the local checkout:
@@ -244,7 +242,7 @@ Reading a finished run with `Ledger.open` is fine. To write to a run directory, 
 | --- | --- | --- |
 | `CONFIRMED` | The confirm rung's interval is entirely above zero. | Report the interval, not only the word: a confirmed effect can be smaller than `smallest_effect`. |
 | `REFUTED` | The confirm interval is entirely below zero: the treatment is worse. | Report it. It is a result. |
-| `INCONCLUSIVE` | The interval includes zero, a few seeds differed sharply from the rest, or a growing claim's slope was not shown. | A bigger study may answer it, with new held-out data. |
+| `INCONCLUSIVE` | The interval includes zero or a few seeds differed sharply from the rest. | A bigger study may answer it, with new held-out data. |
 | `KILLED` | The first screen's interval cannot reach `smallest_effect`, or a guard metric got worse than allowed at any rung, including the confirm rung. | A first-screen kill says the effect at the screen's compute is smaller than you said matters. It may differ at more compute. |
 | `UNPROMISING` | A screen measured no gain at all and stopped early. | Not a refutation; the interval may still include your effect. |
 | `UNAFFORDABLE` | The budget or the power check says the next rung cannot answer the claim. | Plan more seeds, a larger budget, or a larger effect. |
@@ -296,69 +294,9 @@ tests whether the adapter is **better**; Gauntlet cannot test that two arms are 
 
 Gauntlet ships no trainers. For every setup **you write the evaluator** around your own training
 code: a Hugging Face `Trainer`, TRL, or your own loop that takes `context.seed` and a step count from
-`context.rung.scale`. The reference lists example check packs for SFT and RL.
-
-### Prompt or program optimization with DSPy
-
-For a fixed DSPy program and metric, `gauntlet.dspy` writes the evaluator for you; each
-arm is an optimizer or the uncompiled program. Install `dspy==3.5.0` separately. This runs offline
-with DSPy's `DummyLM`; configure `dspy.LM(...)` with your model instead.
-
-```python
-import dspy
-from dspy.utils.dummies import DummyLM
-
-from gauntlet.dspy import Claim, Split, Splits, Study, run_study
-
-
-def examples(prefix, count):
-    rows = []
-    for index in range(count):
-        label = "positive" if index % 2 == 0 else "negative"
-        word = "good" if label == "positive" else "bad"
-        rows.append(dspy.Example(sentence=f"{prefix} {word} {index}", sentiment=label).with_inputs("sentence"))
-    return rows
-
-
-def metric(gold, pred, trace=None):
-    return gold.sentiment == pred.sentiment
-
-
-dspy.configure(lm=DummyLM({"good": {"sentiment": "positive"}, "bad": {"sentiment": "negative"}}))
-
-study = Study(
-    name="sentiment-fewshot",
-    hypothesis="BootstrapFewShot raises sentiment accuracy over the uncompiled program.",
-    program=dspy.Predict("sentence -> sentiment"),
-    metric=metric,
-    train=examples("train", 12),
-    splits=Splits(dev=Split("dev", examples("dev", 120)), held_out=Split("held-out", examples("held-out", 120))),
-    treatment=dspy.BootstrapFewShot(metric=metric, max_bootstrapped_demos=2),
-    claim=Claim(smallest_effect=0.1, expected_seed_sd=0.03),
-)
-print(study.check(pilot=False))
-print(run_study(study, campaign="runs").summary)
-```
-
-A rung's scale is the number of training examples the optimizer compiles on, and model calls are
-the cost. A DSPy verdict also counts the choice of evaluation items, so the check plans with your
-item count:
-
-```text
-    this claim needs about 394 held-out items and as many development items; with 394 of each it needs 4 seeds per rung for 80%
-```
-
-The same study as a file, [`examples/dspy_study/offline.py`](dspy_study/offline.py), launches the
-way the core template does: check first, then a campaign, then the verdict. From the repository root:
-
-```bash
-uv run --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --check
-uv run --with dspy==3.5.0 --with-editable . python -m examples.dspy_study.offline --campaign runs/offline
-```
-
-[The DSPy layer's README](../src/gauntlet/dspy/README.md) covers comparing two
-optimizers, and [`examples/dspy_study/sentiment`](dspy_study/sentiment/README.md) is a real
-SST-2 study on a local model.
+`context.rung.scale`. To score a
+DSPy program, call it from the evaluator; [`dspy_study/sentiment`](dspy_study/sentiment/RESULTS.md) has the
+recorded result of one such study.
 
 ## Limits
 
@@ -400,7 +338,7 @@ The reference lists [two known limits of the hashing](../docs/reference.md#known
 ## More
 
 - [The Study reference](../docs/reference.md): every field, default, check line, and
-  construction error, and `Search`, which lets `optimize_anything` find the treatment first.
+  construction error.
 - [`calibration/`](calibration/RESULTS.md): a full study on 20 Newsgroups with guards, a budget,
   and five hashed harness files.
 - [`shapes.py`](shapes.py): four pure-Python evaluators over the same API.

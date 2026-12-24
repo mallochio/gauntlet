@@ -22,7 +22,7 @@ What Gauntlet does not enforce, so do not imply it does:
 - `budget` is declared cost units, not measured spend (unless every counted run returns a numeric `info["cost"]`).
 - Approval is a speed bump, not authentication: `brief.approve` checks for a terminal and a typed hash prefix; a program that controls a terminal can pass it. Nothing checks who calls `brief.promote`.
 - The evaluator input boundary is not a sandbox. Before confirm, held-out items are withheld from evaluator inputs, but same-process code can read files, globals, frames, or captured references. `serve_referee` and `Referee(url)` hold held-out items on another machine and release them once to one spec hash; the referee does not run the evaluator.
-- One Study compares two arms on one metric with one held-out look. There is no multi-arm design, no equivalence test, and no scheduler, GPU provisioning, or retry. DSPy studies cannot be briefed yet.
+- One Study compares two arms on one metric with one held-out look. There is no multi-arm design, no equivalence test, and no scheduler, GPU provisioning, or retry.
 - The confirm interval is an analytic paired t-test, not a bootstrap. `bootstrap_resamples` enters the spec hash but does not change the test; with `covers="seeds_and_items"` the interval counts seeds and item choice using Satterthwaite degrees of freedom, and the evaluator must return `info["item_scores"]` keyed by item id.
 
 ## Install from a pinned clone
@@ -49,7 +49,7 @@ git -C .vendor/gauntlet rev-parse HEAD
 
 Keep every project auditable: make an upgrade or spec change as a new commit on the project's review branch, never rewrite its history, and never push it straight to main. Record the full pin next to the spec, and have the render entry point write `Rendered with Gauntlet <full SHA>.` at the top of every sheet and guide, read from `git -C .vendor/gauntlet rev-parse HEAD`.
 
-Keep `.vendor/` untracked. Use `uv run --no-sync` after the local install. Install the optional `[dspy]` or `[gepa]` extra only when needed.
+Keep `.vendor/` untracked. Use `uv run --no-sync` after the local install.
 
 ## Write the spec and render the sheet
 

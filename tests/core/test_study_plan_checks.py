@@ -11,6 +11,7 @@ from gauntlet import (
     Claim,
     Ladder,
     Rung,
+    RunContext,
     Split,
     Splits,
     Study,
@@ -22,7 +23,6 @@ from gauntlet import (
     scale,
     screen,
 )
-from gauntlet.gates import EffectType
 from gauntlet.simulation import effect_for_sd_ratio
 from gauntlet.stats import MAX_SAMPLE_SIZE
 
@@ -41,7 +41,7 @@ def _study(*, claim: Claim | None = None, ladder: Ladder | None = None) -> Study
         hypothesis="The treatment improves the score.",
         baseline=_arm("baseline"),
         treatment=_arm("treatment"),
-        evaluator=SyntheticArmEvaluator(effect_for_sd_ratio(0.25, EffectType.CONSTANT, magnitude=0.2)),
+        evaluator=SyntheticArmEvaluator(effect_for_sd_ratio(0.25, magnitude=0.2)),
         splits=_splits(),
         claim=claim or Claim(metric="score", smallest_effect=0.1, expected_seed_sd=0.02),
         ladder=ladder
@@ -102,7 +102,7 @@ def test_overlapping_splits_are_rejected() -> None:
             hypothesis="The treatment improves the score.",
             baseline=_arm("baseline"),
             treatment=_arm("treatment"),
-            evaluator=SyntheticArmEvaluator(effect_for_sd_ratio(0.25, EffectType.CONSTANT, magnitude=0.2)),
+            evaluator=SyntheticArmEvaluator(effect_for_sd_ratio(0.25, magnitude=0.2)),
             splits=Splits(Split("search", (1, 2, 3)), Split("confirm", (3, 4, 5))),
             claim=Claim(metric="score", smallest_effect=0.1, expected_seed_sd=0.02),
             ladder=Ladder(
@@ -208,8 +208,13 @@ def test_check_reports_cost_power_and_a_pilot() -> None:
     assert "baseline" in text and "treatment" in text
 
 
+def _constant(candidate: str, context: RunContext) -> dict[str, float]:
+    return {"score": 0.2 if candidate == "treatment" else 0.0}
+
+
 def test_a_spec_without_the_stated_reason_keeps_its_registered_hash() -> None:
-    assert _study().spec_hash() == "ed0b8f8f7fe2f0d1cd9d4a2ae956a222d807ac027eb0a85abb3a50bb37302283"
+    study = replace(_study(), evaluator=_constant)
+    assert study.spec_hash() == "ea6c626ce67f78bd301ebcfaece731160bd3fa7ba4502b050aeacdd5508ce10a"
 
 
 def test_the_stated_reason_and_arm_changes_are_printed_and_hashed(tmp_path) -> None:
