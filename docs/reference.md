@@ -330,8 +330,10 @@ evaluator gains nothing.
 - **A crash ends the study as it would serially.** The record and `INADMISSIBLE` verdict are those of the
   first run, in serial order, that crashed. Calls already running finish and are not recorded, and calls
   not yet started are cancelled. At most `2 * workers` runs are started ahead of the last recorded one, so
-  a crash or an interrupt wastes at most that many calls, and rerunning makes them again. After Ctrl-C,
-  the process stops once the calls already running return.
+  a crash or an interrupt wastes at most that many calls, and rerunning makes them again. At the confirm
+  rung those are held-out calls, where one worker loses at most one, but they cost compute, not a second
+  look: `sealed_open` still records one opening. After Ctrl-C, the process stops once the calls already
+  running return.
 - **Held-out rules do not change.** Only runs within one seed batch overlap. The confirm rung's calls
   start only after its `sealed_open` record is on disk, and the gates, extensions, and preflights between
   batches run as before. Preflight checks, `study.check()`, and `Climb` still call the evaluator once at a time.
