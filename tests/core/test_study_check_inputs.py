@@ -28,6 +28,7 @@ from gauntlet import (
     run_study,
     screen,
 )
+from gauntlet import fingerprint
 from gauntlet.harness import harness_modules
 from gauntlet.preflight import HookAdapter, _types
 
@@ -120,12 +121,12 @@ def test_a_value_with_no_stable_form_or_a_default_argument_is_refused() -> None:
 def test_an_edit_to_gauntlets_check_wrapper_leaves_the_hash_alone() -> None:
     study = _study(_capture({"limits": (1,)})[0])
     before = study.spec_hash()
-    source = inspect.getsource
+    source = fingerprint._source
 
     def padded(target):
         return source(target) + "\n" if target is _types._PlainCheck else source(target)
 
-    with patch("inspect.getsource", side_effect=padded):
+    with patch.object(fingerprint, "_source", side_effect=padded):
         assert study.spec_hash() == before
 
 

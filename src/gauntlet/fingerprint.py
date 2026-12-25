@@ -10,6 +10,8 @@ from typing import Any, cast
 
 SCALAR_TYPES = frozenset({str, int, float, bool, type(None)})
 _ENCODER = json.JSONEncoder(sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+_BLOCKS_KEPT = 1024
+_blocks: dict[tuple[int, int], tuple[list[str], str]] = {}
 
 
 def stable_value(value: Any) -> Any:
@@ -43,11 +45,33 @@ def canonical_json(value: Any) -> str:
     return _ENCODER.encode(stable_value(value))
 
 
+def _source(target: Any) -> str:
+    """Return ``inspect.getsource(target)``, reusing the block last cut from the same source lines.
+
+    ``inspect.findsource`` runs on every call, and its ``linecache.checkcache`` rereads a file whose size or
+    modification time changed into a new line list, so an edited file never matches a kept block. Only the
+    tokenizing in ``inspect.getblock`` is skipped, and only for the very list object it last cut.
+    """
+    target = inspect.unwrap(target)
+    if not (inspect.isfunction(target) or inspect.isclass(target)):
+        return inspect.getsource(target)
+    lines, start = inspect.findsource(target)
+    key = (id(lines), start)
+    kept = _blocks.get(key)
+    if kept is not None and kept[0] is lines:
+        return kept[1]
+    source = "".join(inspect.getblock(lines[start:]))
+    if len(_blocks) >= _BLOCKS_KEPT:
+        del _blocks[next(iter(_blocks))]
+    _blocks[key] = (lines, source)
+    return source
+
+
 def callable_fingerprint(value: Any) -> dict[str, Any]:
     """Fingerprint a callable by source and optional spec configuration."""
     target = value if inspect.isfunction(value) or inspect.isbuiltin(value) else type(value)
     try:
-        source = getattr(target, "spec_source", None) or inspect.getsource(target)
+        source = getattr(target, "spec_source", None) or _source(target)
     except (OSError, TypeError):
         source = f"{getattr(target, '__module__', type(target).__module__)}.{getattr(target, '__qualname__', type(target).__qualname__)}"
     spec_fingerprint = getattr(value, "spec_fingerprint", None)
