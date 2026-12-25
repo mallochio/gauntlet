@@ -6,6 +6,8 @@ import random
 import re
 import socket
 import statistics
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -228,6 +230,11 @@ def test_a_release_cut_off_mid_body_raises_referee_error_and_a_rerun_recovers(tm
     finally:
         server.shutdown()
         cut.close()
+
+
+def test_importing_gauntlet_loads_no_http_stack_until_a_referee_is_used() -> None:
+    probe = "import sys, gauntlet; print(sorted(m for m in ('http.client', 'http.server', 'urllib.request') if m in sys.modules))"
+    assert subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True).stdout.strip() == "[]"
 
 
 def test_a_development_item_the_referee_holds_is_refused_by_its_hash(tmp_path: Path) -> None:
