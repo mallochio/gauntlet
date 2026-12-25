@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import random
 import re
+import socket
 import statistics
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread
 
 import pytest
 
@@ -192,6 +195,46 @@ def test_a_referee_keeps_the_held_out_items_and_releases_them_to_one_spec(tmp_pa
         assert events == ["release", "refused"]
     finally:
         server.shutdown()
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        b'HTTP/1.1 200 OK\r\nContent-Length: 4000\r\n\r\n{"items": ["h0", ',
+        b'HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"items": ["h0", ',
+    ],
+    ids=["short-of-content-length", "unterminated-json"],
+)
+def test_a_release_cut_off_mid_body_raises_referee_error_and_a_rerun_recovers(tmp_path: Path, answer: bytes) -> None:
+    server = serve_referee(HELD_OUT, record=tmp_path / "referee.jsonl")
+    cut = socket.create_server(("127.0.0.1", 0))
+
+    def answer_half() -> None:
+        connection, _ = cut.accept()
+        with connection:
+            connection.recv(65536)
+            connection.sendall(answer)
+
+    Thread(target=answer_half, daemon=True).start()
+    try:
+        referee = Referee(f"http://127.0.0.1:{server.server_address[1]}")
+        study = _study(referee)
+        referee.url = f"http://127.0.0.1:{cut.getsockname()[1]}"
+        with pytest.raises(RefereeError, match="broken answer") as caught:
+            run_study(study, tmp_path / "run")
+        assert not caught.value.refused
+        assert Ledger.open(tmp_path / "run" / "ledger.jsonl").sealed_open_count() == 0
+        referee.url = f"http://127.0.0.1:{server.server_address[1]}"
+        assert run_study(study, tmp_path / "run").verdict is Verdict.CONFIRMED
+        assert Ledger.open(tmp_path / "run" / "ledger.jsonl").sealed_open_count() == 1
+    finally:
+        server.shutdown()
+        cut.close()
+
+
+def test_importing_gauntlet_loads_no_http_stack_until_a_referee_is_used() -> None:
+    probe = "import sys, gauntlet; print(sorted(m for m in ('http.client', 'http.server', 'urllib.request') if m in sys.modules))"
+    assert subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True).stdout.strip() == "[]"
 
 
 def test_a_development_item_the_referee_holds_is_refused_by_its_hash(tmp_path: Path) -> None:

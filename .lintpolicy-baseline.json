@@ -6,6 +6,8 @@
   "numeric": {},
   "reinvention": {},
   "suppressions": {},
-  "top_level": {},
+  "top_level": {
+    "src/gauntlet/referee.py": 2
+  },
   "version": 1
 }

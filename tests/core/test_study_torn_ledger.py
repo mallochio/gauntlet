@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from gauntlet import Arm, Claim, Ledger, RunContext, Split, Splits, Study, Verdict, run_study
+from gauntlet import Arm, Claim, Ledger, LedgerIntegrityError, RunContext, Split, Splits, Study, Verdict, run_study
 
 DEV = tuple(f"d{index}" for index in range(120))
 HELD_OUT = tuple(f"h{index}" for index in range(120))
@@ -127,3 +127,19 @@ def test_a_payload_enum_holding_awkward_keys_keeps_its_hash_and_reopens(tmp_path
     record = ledger.append("run", {"odd": _Odd.KEYS, 2: ("é",)})
     assert record["hash"] == "d709190b9d329a8070d3480cc0affc8aff6d8a02134563b842fb9ab62ecda233"
     assert Ledger.open(tmp_path / "ledger.jsonl").entries == [record]
+
+
+def test_reading_line_by_line_refuses_what_reading_the_whole_file_refused(tmp_path: Path) -> None:
+    ledger_file = tmp_path / "ledger.jsonl"
+    ledger = Ledger.open(ledger_file)
+    ledger.append("run", {"note": "a\u2028b"})
+    ledger.append("run", {"note": "c"})
+    clean = ledger_file.read_bytes()
+    assert b"\\u2028" in clean
+    ledger_file.write_bytes(clean.replace(b"\\u2028", "\u2028".encode()))
+    with pytest.raises(LedgerIntegrityError, match="^ledger line 1 is not valid JSON$"):
+        Ledger.open(ledger_file)
+    lines = clean.splitlines(keepends=True)
+    ledger_file.write_bytes(b"{oops\n" + lines[0] + b"\xff" + lines[1])
+    with pytest.raises(UnicodeDecodeError, match=f"position {6 + len(lines[0])}: invalid start byte"):
+        Ledger.open(ledger_file)
