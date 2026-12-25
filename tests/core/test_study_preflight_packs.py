@@ -194,3 +194,16 @@ def test_failing_core_check_stops_the_study_before_runs(tmp_path: Path) -> None:
     assert len(failed) == 1
     assert failed[0]["payload"]["check"] == "core: evaluation harness unchanged"
     assert ledger.events("run") == []
+
+
+def test_split_check_sees_a_held_out_item_edited_after_it_passed(tmp_path: Path) -> None:
+    held_out = ({"id": "c0"}, {"id": "c1"})
+    study = _make_study(preflight=(core.split_disjointness_check(),))
+    study = replace(study, splits=Splits(dev=Split("search", ("s0", "s1")), held_out=Split("confirm", held_out, "id")))
+    assert "1 checks passed" in str(study.check(pilot=False))
+
+    held_out[0]["id"] = "'s0'"
+
+    result = run_study(study, tmp_path)
+    assert result.verdict is Verdict.INADMISSIBLE
+    assert "development and held-out splits overlap" in result.summary
