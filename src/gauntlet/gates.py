@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from functools import lru_cache
 
 from gauntlet.stats import EffectEstimate, fits, power_needs, power_of_test, seeds_for_power
 
@@ -119,12 +120,21 @@ def _stop_or_continue(
     )
 
 
+@lru_cache(maxsize=4096)
+def _power_and_required(
+    expected: float, sd: float, n_units: int, alpha: float, target_power: float
+) -> tuple[float, int]:
+    """Return the power at ``n_units`` and the seeds reaching the target; the power simulation repeats a few inputs."""
+    return power_of_test(expected, sd, n_units, alpha), seeds_for_power(
+        expected, sd, alpha=alpha, target_power=target_power
+    )
+
+
 def _power_gate(
     expected: float, threshold: float, sd: float, analysis: EffectEstimate, config: GateConfig
 ) -> tuple[GateDecision | None, float, int]:
     """Return an unaffordable decision if the seed cap cannot reach power."""
-    power = power_of_test(expected, sd, analysis.n_units, config.alpha)
-    required = seeds_for_power(expected, sd, alpha=config.alpha, target_power=config.target_power)
+    power, required = _power_and_required(expected, sd, analysis.n_units, config.alpha, config.target_power)
     max_seeds = config.max_seeds if config.max_seeds is not None else analysis.n_units
     if not fits(required, max_seeds):
         decision = GateDecision(
