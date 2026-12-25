@@ -44,11 +44,22 @@ OLDER_RUN = (
 )
 
 
+def plain_floats(values: Mapping[Any, Any]) -> bool:
+    """Return whether every score is a float no larger than SCORE_LIMIT in size, so none needs converting or refusing.
+
+    The check runs in C, so the per-item checks can be skipped for the scores most evaluators return.
+    """
+    scores = values.values()
+    return set(map(type, scores)) <= {float} and all(map(SCORE_LIMIT.__ge__, map(abs, scores)))
+
+
 def recorded_item_scores(info: Any) -> dict[str, float]:
     """Return a run's per-item scores by item id, or nothing when it recorded none, recorded them without ids, or one is not finite or is larger than SCORE_LIMIT in size."""
     values = info.get("item_scores") if isinstance(info, dict) else None
     if not isinstance(values, Mapping) or not values:
         return {}
+    if type(values) is dict and set(map(type, values)) == {str} and plain_floats(values):
+        return dict(values)
     scores = {str(key): value for key, value in values.items()}
     if len(scores) != len(values) or not all(isinstance(value, (int, float)) for value in scores.values()):
         return {}
@@ -75,6 +86,8 @@ def shape_problem(info: Any) -> str | None:
 
 def mismatch(scores: Mapping[str, float], other: Mapping[str, float], other_run: str) -> str | None:
     """Return how one run's item ids differ from another run's, if they do."""
+    if scores.keys() == other.keys():
+        return None
     missing = sorted(set(other) - set(scores))
     extra = sorted(set(scores) - set(other))
     if not missing and not extra:
@@ -92,16 +105,16 @@ def mismatch(scores: Mapping[str, float], other: Mapping[str, float], other_run:
 
 def run_problem(info: Any, rung: str, runs: Mapping[str, Mapping[str, Any]]) -> str | None:
     """Return why a new run's item scores cannot be used beside the rung's earlier runs, if they cannot."""
-    problem = shape_problem(info)
-    if problem is not None:
-        return problem
+    scores = recorded_item_scores(info)
+    if not scores:
+        return shape_problem(info)
     for key, payload in runs.items():
         if payload.get("rung") != rung or payload.get("status") != "counted":
             continue
         if not _has_item_scores(payload.get("info")):
             continue
         earlier = recorded_item_scores(payload.get("info"))
-        return mismatch(recorded_item_scores(info), earlier, key) if earlier else OLDER_RUN
+        return mismatch(scores, earlier, key) if earlier else OLDER_RUN
     return None
 
 
