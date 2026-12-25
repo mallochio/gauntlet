@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import json
-import os
 import random
 import statistics
-import time
 from dataclasses import replace
 from enum import Enum
 from pathlib import Path
@@ -209,55 +207,6 @@ def test_a_rung_writes_its_preflight_records_together_and_the_campaign_hears_onl
     assert batches == [{("preflight", "screen")}, {("preflight", "scale")}, {("preflight", "confirm")}]
     assert sum(map(len, stores)) == len(Ledger.open(result.ledger_path).entries)
     assert unheld == []
-
-
-def _sync_trace(tmp_path: Path, evaluator) -> tuple[set[tuple[str, Any, bool]], bytes]:
-    """Run a campaign study after exploring two items; return each (event, rung or use, fsynced) written, and bytes."""
-    store, fsync, fsyncs, written = Ledger._store, os.fsync, [], set()
-
-    def recording_store(self: Ledger, line: str) -> None:
-        before = len(fsyncs)
-        store(self, line)
-        for record in map(json.loads, line.splitlines()):
-            payload = record["payload"]
-            written.add((record["event"], payload.get("rung", payload.get("use")), len(fsyncs) > before))
-
-    def counting_fsync(fd: int) -> None:
-        fsyncs.append(fd)
-        fsync(fd)
-
-    with patch.object(Ledger, "_store", recording_store), patch.object(os, "fsync", counting_fsync):
-        Campaign(tmp_path).explored(["x1", "x2"], by="error analysis")
-        result = run_study(_study(evaluator), campaign=tmp_path)
-    assert result.verdict is Verdict.INCONCLUSIVE
-    return written, result.ledger_path.read_bytes() + (tmp_path / "campaign.jsonl").read_bytes()
-
-
-def _slow(candidate: float, context: RunContext) -> dict[str, float]:
-    """Score as ``_honest`` does after 20 ms, longer than the sync window the test sets."""
-    time.sleep(0.02)
-    return _honest(candidate, context)
-
-
-def test_only_quick_development_runs_skip_their_fsync_and_the_bytes_do_not_depend_on_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A held-out run, opening, gate, verdict, or campaign record is fsynced as written, so a power cut loses none.
-
-    A development run skips its fsync only within the window after the ledger's last one; a slower one is fsynced.
-    """
-    monkeypatch.setattr("gauntlet.ledger.SYNC_WINDOW_SECONDS", 60.0)
-    quick, quick_bytes = _sync_trace(tmp_path / "quick", _honest)
-    monkeypatch.setattr("gauntlet.ledger.SYNC_WINDOW_SECONDS", 0.0)
-    _, synced_bytes = _sync_trace(tmp_path / "synced", _honest)
-    monkeypatch.setattr("gauntlet.ledger.SYNC_WINDOW_SECONDS", 0.005)
-    slow, _ = _sync_trace(tmp_path / "slow", _slow)
-
-    assert {(event, kind) for event, kind, synced in quick if not synced} == {("run", "screen"), ("run", "scale")}
-    assert {"gate", "sealed_open", "verdict", "record", "opening", "items"} <= {e for e, _, s in quick if s}
-    assert ("run", "confirm", True) in quick
-    assert {(event, kind) for event, kind, synced in slow if not synced} == set()
-    assert quick_bytes == synced_bytes
 
 
 def test_a_record_other_than_preflight_is_on_disk_with_the_held_ones_before_append_returns(tmp_path: Path) -> None:

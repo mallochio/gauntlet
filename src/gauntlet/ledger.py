@@ -4,73 +4,28 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import os
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, is_dataclass
-from enum import Enum
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from gauntlet.ledger_parse import (
     LedgerIntegrityError,
+    _canonical_json,
     _ending,
+    _jsonable,
     _parse_chunks,
     _read_only,
     _read_records,
     _starts_with,
+    _verify_chain,
 )
 
 _VERIFIED: dict[Path, tuple[tuple[bytes, ...], tuple[dict[str, Any], ...]]] = {}
-_PLAIN = {str, int, float, bool, type(None)}
 _TAIL = 4096
 SYNC_WINDOW_SECONDS = 0.05
-
-
-def _jsonable(value: Any) -> Any:
-    """Convert dataclasses, enums, and containers into JSON-safe values; copy a str-keyed dict of plain values whole."""
-    if type(value) is dict and set(map(type, value)) <= {str}:
-        if set(map(type, value.values())) <= _PLAIN:
-            return dict(sorted(value.items()))
-        return {key: _jsonable(value[key]) for key in sorted(value)}
-    if is_dataclass(value):
-        return _jsonable(asdict(cast(Any, value)))
-    if isinstance(value, Enum):
-        return _jsonable(value.value)
-    if isinstance(value, dict):
-        return {str(key): _jsonable(item) for key, item in sorted(value.items(), key=lambda item: str(item[0]))}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(item) for item in value]
-    if isinstance(value, (str, int, float, bool)) or value is None:
-        return value
-    return repr(value)
-
-
-def _canonical_json(value: Any) -> str:
-    """Serialize an already JSON-safe value (``_jsonable`` output or parsed JSON) to canonical JSON."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
-
-
-def _record_hash(record: dict[str, Any]) -> str:
-    """Hash one JSON-safe ledger record, excluding its own ``hash`` field."""
-    body = {key: value for key, value in record.items() if key != "hash"}
-    return hashlib.sha256(_canonical_json(body).encode()).hexdigest()
-
-
-def _verify_chain(entries: list[dict[str, Any]], start: int) -> None:
-    """Raise when the sequence or hash chain breaks at or after ``entries[start]``; earlier records verified."""
-    previous_hash = entries[start - 1]["hash"] if start else ""
-    for index, record in enumerate(entries[start:], start=start + 1):
-        if record.get("seq") != index:
-            raise LedgerIntegrityError(f"ledger sequence expected {index}, got {record.get('seq')!r}")
-        if record.get("prev_hash") != previous_hash:
-            raise LedgerIntegrityError(f"ledger sequence {index} has a broken previous hash")
-        expected = _record_hash(record)
-        if record.get("hash") != expected:
-            raise LedgerIntegrityError(f"ledger sequence {index} does not match its hash")
-        previous_hash = expected
 
 
 def _unverified(path: Path) -> tuple[int, bytes] | None:
