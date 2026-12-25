@@ -9,9 +9,10 @@ have screened and until one is promoted, and stops a rung that would overspend t
 from __future__ import annotations
 
 import hashlib
+import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from gauntlet.campaign import Campaign
 from gauntlet.fingerprint import canonical_json, stable_value
@@ -21,6 +22,7 @@ from gauntlet.ledger import Ledger
 from gauntlet.verdict import BriefHoldError, StudyResult, _record_verdict
 
 _MEANS = ("name", "treatment", "variant")
+_SUMMARIES: dict[str, tuple[bytes, _Summary]] = {}
 
 
 def sha(value: Any) -> str:
@@ -68,6 +70,37 @@ def variant_ledger(run_dir: Path) -> Ledger | None:
     """Open a variant's ledger, if it exists, checking only what was added since this process last checked it."""
     path = run_dir / "ledger.jsonl"
     return Ledger._reopen(path) if path.is_file() else None
+
+
+class _Summary(NamedTuple):
+    """What the brief's rules need from another variant's ledger."""
+
+    spent: float
+    reserved: float
+    gated: frozenset[str]
+
+
+def _summary(root: str, run: str) -> _Summary | None:
+    """Return another variant's charges, reserved balance, and rungs with a gate decision, or ``None`` with no ledger.
+
+    Every call reads the whole file. Bytes equal to the ones this process last checked and summarized give the same
+    numbers, so those are reused; any other bytes are checked first by ``Ledger._reopen``, which raises on damage.
+    ``root`` is the campaign directory and ``run`` the variant's run directory in it, as plain strings: building and
+    hashing a ``Path`` for every variant on every rung took most of this check's time.
+    """
+    path = os.path.join(root, run, "ledger.jsonl")
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as handle:
+        data = handle.read()
+    cached = _SUMMARIES.get(path)
+    if cached is not None and cached[0] == data:
+        return cached[1]
+    ledger = Ledger._reopen(path, data)
+    gated = frozenset(gate["payload"].get("rung") for gate in ledger.events("gate"))
+    summary = _Summary(ledger.spent_budget(), _reserved(ledger), gated)
+    _SUMMARIES[path] = (data, summary)
+    return summary
 
 
 def run_of(campaign: Campaign, ledger: Ledger) -> str:
@@ -129,11 +162,15 @@ def _screened(study: Any, ledger: Ledger, campaign: Campaign, record: Ledger) ->
     """Return the names of the variants whose screen rung has a gate decision."""
     screens = {rung.label for rung in study.ladder.rungs if rung.role == "screen"}
     names: set[str] = set()
-    here = run_of(campaign, ledger)
+    here, root = run_of(campaign, ledger), str(campaign.root)
     for entry in record.events("variant"):
         payload = entry["payload"]
-        run_ledger = ledger if payload["run"] == here else variant_ledger(campaign.root / payload["run"])
-        if run_ledger is not None and any(gate["payload"].get("rung") in screens for gate in run_ledger.events("gate")):
+        if payload["run"] == here:
+            gated = {gate["payload"].get("rung") for gate in ledger.events("gate")}
+        else:
+            summary = _summary(root, payload["run"])
+            gated = summary.gated if summary is not None else frozenset()
+        if not gated.isdisjoint(screens):
             names.add(payload["name"])
     return names
 
@@ -151,15 +188,15 @@ def _reserved(ledger: Ledger) -> float:
 
 def _spent(ledger: Ledger, campaign: Campaign, record: Ledger) -> tuple[float, float]:
     """Return total charges and the amount other variants still have reserved."""
-    here = run_of(campaign, ledger)
+    here, root = run_of(campaign, ledger), str(campaign.root)
     total = ledger.spent_budget()
     reserved = 0.0
     for entry in record.events("variant"):
         if entry["payload"]["run"] != here:
-            other = variant_ledger(campaign.root / entry["payload"]["run"])
+            other = _summary(root, entry["payload"]["run"])
             if other is not None:
-                total += other.spent_budget()
-                reserved += _reserved(other)
+                total += other.spent
+                reserved += other.reserved
     return total, reserved
 
 
