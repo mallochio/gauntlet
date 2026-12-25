@@ -191,12 +191,16 @@ def _screen(
     draws: _Draws,
 ) -> tuple[EffectEstimate, GateAction]:
     """Gate one screen or scale rung, extending up to its cap."""
+    config = _config(plan, rung, cap)
     while True:
         analysis = _analysis(values, plan.alpha)
-        gated = _counting_items(plan, rung, analysis, draws) if index == 0 else analysis
+        shown = analysis
+        if index == 0:
+            gated = _counting_items(plan, rung, analysis, draws)
+            shown = replace(analysis, ci_high=max(analysis.ci_high, gated.ci_high))
         decision = decide_gate(
-            replace(analysis, ci_high=max(analysis.ci_high, gated.ci_high)),
-            config=_config(plan, rung, cap),
+            shown,
+            config=config,
             design_sd=plan.expected_seed_sd,
             has_next_rung=index + 1 < len(plan.rungs),
             next_rung_affordable=True,
@@ -241,11 +245,30 @@ def ladder_power(
 
 def required_seeds(plan: PowerPlan, *, trials: int = DEFAULT_TRIALS, max_seeds: int = 64, start: int = 2) -> int | None:
     """Return the smallest uniform seed count reaching the target power."""
+    if trials <= 0:
+        raise ValueError(f"trials must be positive, got {trials}")
     for seeds in range(max(2, start), max_seeds + 1):
-        result = ladder_power(plan, seeds=seeds, trials=trials, rng_seed=seed_for(plan, seeds))
-        if result.power >= plan.target_power + REQUIRED_MARGIN:
+        if _reaches(plan, seeds, trials, plan.target_power + REQUIRED_MARGIN):
             return seeds
     return None
+
+
+def _reaches(plan: PowerPlan, seeds: int, trials: int, bar: float) -> bool:
+    """Return whether ``ladder_power(plan, seeds=seeds, trials=trials, rng_seed=seed_for(plan, seeds)).power >= bar``.
+
+    The power grows with the confirm count, so the simulation stops once enough studies confirmed, or too few
+    remain to get there. It runs the same studies in the same order as ladder_power until then.
+    """
+    kept = _kept_after_skew_check(plan, seeds)
+    need = next((count for count in range(trials + 1) if kept * count / trials >= bar), trials + 1)
+    caps = [seeds] * len(plan.rungs)
+    rng = random.Random(seed_for(plan, seeds))
+    count = 0
+    for done in range(trials):
+        if count >= need or count + trials - done < need:
+            break
+        count += _one_study(plan, seeds, caps, rng)
+    return count >= need
 
 
 def seed_for(plan: PowerPlan, seeds: int) -> int:
