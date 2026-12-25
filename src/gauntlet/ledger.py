@@ -4,71 +4,28 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import os
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, is_dataclass
-from enum import Enum
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from gauntlet.ledger_parse import (
     LedgerIntegrityError,
+    _canonical_json,
     _ending,
+    _jsonable,
     _parse_chunks,
     _read_only,
     _read_records,
     _starts_with,
+    _verify_chain,
 )
 
 _VERIFIED: dict[Path, tuple[tuple[bytes, ...], tuple[dict[str, Any], ...]]] = {}
-_PLAIN = {str, int, float, bool, type(None)}
 _TAIL = 4096
-
-
-def _jsonable(value: Any) -> Any:
-    """Convert dataclasses, enums, and containers into JSON-safe values; copy a str-keyed dict of plain values whole."""
-    if type(value) is dict and set(map(type, value)) <= {str}:
-        if set(map(type, value.values())) <= _PLAIN:
-            return dict(sorted(value.items()))
-        return {key: _jsonable(value[key]) for key in sorted(value)}
-    if is_dataclass(value):
-        return _jsonable(asdict(cast(Any, value)))
-    if isinstance(value, Enum):
-        return _jsonable(value.value)
-    if isinstance(value, dict):
-        return {str(key): _jsonable(item) for key, item in sorted(value.items(), key=lambda item: str(item[0]))}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(item) for item in value]
-    if isinstance(value, (str, int, float, bool)) or value is None:
-        return value
-    return repr(value)
-
-
-def _canonical_json(value: Any) -> str:
-    """Serialize an already JSON-safe value (``_jsonable`` output or parsed JSON) to canonical JSON."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
-
-
-def _record_hash(record: dict[str, Any]) -> str:
-    """Hash one JSON-safe ledger record, excluding its own ``hash`` field."""
-    body = {key: value for key, value in record.items() if key != "hash"}
-    return hashlib.sha256(_canonical_json(body).encode()).hexdigest()
-
-
-def _verify_chain(entries: list[dict[str, Any]], start: int) -> None:
-    """Raise when the sequence or hash chain breaks at or after ``entries[start]``; earlier records verified."""
-    previous_hash = entries[start - 1]["hash"] if start else ""
-    for index, record in enumerate(entries[start:], start=start + 1):
-        if record.get("seq") != index:
-            raise LedgerIntegrityError(f"ledger sequence expected {index}, got {record.get('seq')!r}")
-        if record.get("prev_hash") != previous_hash:
-            raise LedgerIntegrityError(f"ledger sequence {index} has a broken previous hash")
-        expected = _record_hash(record)
-        if record.get("hash") != expected:
-            raise LedgerIntegrityError(f"ledger sequence {index} does not match its hash")
-        previous_hash = expected
+SYNC_WINDOW_SECONDS = 0.05
 
 
 def _unverified(path: Path) -> tuple[int, bytes] | None:
@@ -98,6 +55,9 @@ class Ledger:
         self.entries = entries
         self.on_write: Callable[[dict[str, Any]], None] | None = None
         self._held: list[tuple[dict[str, Any], str]] | None = None
+        self._sync = True
+        self._synced_at = float("-inf")
+        self._opening: tuple[int, str, bool] = (0, "", False)
 
     @classmethod
     def open(cls, path: str | Path) -> Ledger:
@@ -155,7 +115,7 @@ class Ledger:
         _verify_chain(self.entries, 0)
 
     def append(self, event: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Append one hash-chained record and fsync it to disk."""
+        """Append one hash-chained record and fsync it to disk (except as ``write`` says)."""
         return self.write(*self.prepare(event, payload))
 
     def prepare(self, event: str, payload: dict[str, Any] | None = None) -> tuple[dict[str, Any], str]:
@@ -191,17 +151,43 @@ class Ledger:
                 self._held = None
 
     def write(self, record: dict[str, Any], line: str) -> dict[str, Any]:
-        """Write a record that ``prepare`` built as the next one; a failed write leaves the file as it was."""
+        """Write a record that ``prepare`` built as the next one; a failed write leaves the file as it was.
+
+        Every record is written at once and fsynced, except a development run (a ``run`` before the ledger holds a
+        ``sealed_open``) written within ``SYNC_WINDOW_SECONDS`` of this ledger's last fsync. Its line is made
+        durable by the next fsync, at the latest the rung's gate. So a power cut loses at most that window of
+        development runs, which rerun; an evaluator slower than the window gets every run fsynced. A held-out
+        run, gate, opening, or verdict is always fsynced, and no record's bytes depend on the timing.
+        """
         if self._held is not None and record["event"] == "preflight":
             self._held.append((record, line))
             self.entries.append(record)
             return record
         self._flush()
-        self._kept(line)
+        self._kept(line, not self._deferrable(record))
         self.entries.append(record)
         if self.on_write is not None:
             self.on_write(record)
         return record
+
+    def _deferrable(self, record: dict[str, Any]) -> bool:
+        """Return whether a record may skip its fsync: a development run soon after this ledger's last fsync."""
+        recent = time.monotonic() - self._synced_at < SYNC_WINDOW_SECONDS
+        return record["event"] == "run" and recent and not self._opened()
+
+    def _opened(self) -> bool:
+        """Return whether ``entries`` holds a ``sealed_open``, reading only entries added since the last call.
+
+        The answer is kept only while ``entries`` still holds, at the same place, the entry it last read; each hash
+        covers the one before it, so the earlier entries are then the same ones. Anything else reads them all again.
+        """
+        entries = self.entries
+        count, head, opened = self._opening
+        if count > len(entries) or (count and entries[count - 1]["hash"] != head):
+            count, opened = 0, False
+        opened = opened or any(entry["event"] == "sealed_open" for entry in entries[count:])
+        self._opening = (len(entries), entries[-1]["hash"] if entries else "", opened)
+        return opened
 
     def _flush(self) -> None:
         """Write the held preflight records with one fsync; if that fails, drop them from ``entries`` too."""
@@ -218,8 +204,9 @@ class Ledger:
             if self.on_write is not None:
                 self.on_write(record)
 
-    def _kept(self, data: str) -> None:
-        """Store lines, explaining that a failed write kept nothing and rerunning resumes."""
+    def _kept(self, data: str, sync: bool = True) -> None:
+        """Store lines, fsyncing them unless ``sync`` is false, explaining that a failed write kept nothing."""
+        self._sync = sync
         try:
             self._store(data)
         except OSError as exc:
@@ -228,16 +215,20 @@ class Ledger:
                 "rerunning the same command resumes the study"
             )
             raise (OSError(exc.errno, message) if exc.errno else OSError(message)) from exc
+        finally:
+            self._sync = True
 
     def _store(self, line: str) -> None:
-        """Write one line to disk and fsync it, cutting the file back to where it was if any step fails."""
+        """Write lines to disk and fsync them unless ``_kept`` deferred it, cutting the file back if any step fails."""
         with self.path.open("ab", buffering=0) as handle:
             start = handle.seek(0, os.SEEK_END)
             try:
                 data = line.encode("utf-8")
                 while data:
                     data = data[handle.write(data) :]
-                os.fsync(handle.fileno())
+                if self._sync:
+                    os.fsync(handle.fileno())
+                    self._synced_at = time.monotonic()
             except OSError:
                 os.ftruncate(handle.fileno(), start)
                 raise
