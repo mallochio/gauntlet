@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import shutil
 from pathlib import Path
 
 import pytest
@@ -137,3 +138,19 @@ def test_a_referee_releases_its_items_to_one_climbs_winner_only(tmp_path: Path) 
             finish("second", 6.0)
     finally:
         server.shutdown()
+
+
+def test_a_climb_reads_a_record_replaced_by_a_longer_one_again(tmp_path: Path) -> None:
+    def climb(campaign: str) -> Climb:
+        splits = Splits(dev=Split("dev", DEV), held_out=Split("held-out", HELD_OUT))
+        start, root = Arm("start", 0.0), tmp_path / campaign
+        return Climb(name="climb", metric="score", score=_score, splits=splits, start=start, budget=20, campaign=root)
+
+    first, other = climb("a"), climb("b")
+    first.attempt(Arm("first", 1.0), reason="it may help")
+    for name, value in (("second", 2.0), ("third", 3.0)):
+        other.attempt(Arm(name, value), reason="it may help")
+    assert "| first |" in first.sheet()
+    shutil.copyfile(tmp_path / "b" / "campaign.jsonl", tmp_path / "a" / "campaign.jsonl")
+    sheet = first.sheet()
+    assert "| first |" not in sheet and "| second |" in sheet and "| third |" in sheet
