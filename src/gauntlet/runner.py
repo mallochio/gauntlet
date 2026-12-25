@@ -23,6 +23,7 @@ from gauntlet.extension import extend_target, run_seeds
 from gauntlet.gate_ledger import last_gate_payload, terminal_gate
 from gauntlet.gates import Verdict
 from gauntlet.ledger import Ledger, MemoryLedger
+from gauntlet.ordered_calls import checked_workers
 from gauntlet.referee import RefereeError
 from gauntlet.registration import _ensure_registration, exclusive_run, open_ledger
 from gauntlet.run_boundary import evaluation, run_one
@@ -180,8 +181,7 @@ def run_study(
     thread-safe. The ledger gets the same records in the same order as with one worker, and ``workers`` is not
     part of the spec, so changing it between a run and its resume is allowed.
     """
-    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
-        raise ValueError(f"workers must be a whole number of at least 1, got {workers!r}")
+    checked_workers(workers)
     if study.variant is not None and run_dir is None and campaign is None:
         campaign = study.variant.campaign
     path, joined = Campaign.locate(study, run_dir, campaign)

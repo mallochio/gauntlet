@@ -6,12 +6,15 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from gauntlet.brief_rules import sha
 from gauntlet.item_use import notes
 from gauntlet.ledger import Ledger
 from gauntlet.ledger_parse import _Record
+from gauntlet.run_result import REASON_TEXT_LIMIT, shown
 
 if TYPE_CHECKING:
     from gauntlet.climb import Climb
+    from gauntlet.spec import Arm
 
 _EVENTS = ("climb", "climb_opened", "climb_result", "climb_try_started", "climb_try", "climb_final_run")
 _READ: dict[tuple[str, str], tuple[int, str, dict[str, list[dict[str, Any]]], list[ClimbTry]]] = {}
@@ -111,6 +114,14 @@ class ClimbRecord:
         """Return the first held-out score per seed for ``start`` or ``winner``, leaving out crashed runs."""
         runs = reversed(self.final_runs)
         return {run["seed"]: run["score"] for run in runs if run["arm"] == arm and run["score"] is not None}
+
+
+def try_started(climb: str, arm: Arm, reason: str, runs: int) -> dict[str, Any]:
+    """Return the entry that reserves a try's runs, with its candidate when the record can hold it."""
+    entry = {"climb": climb, "name": arm.name, "reason": reason, "runs": runs}
+    change = arm.change or shown(arm.candidate, limit=REASON_TEXT_LIMIT)
+    entry |= {"change": change, "candidate_hash": sha(arm.candidate)}
+    return {**entry, "candidate": arm.candidate} if is_plain(arm.candidate) else entry
 
 
 def is_plain(candidate: Any) -> bool:
