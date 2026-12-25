@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
@@ -25,6 +26,7 @@ from gauntlet.ledger_parse import (
 _VERIFIED: dict[Path, tuple[tuple[bytes, ...], tuple[dict[str, Any], ...]]] = {}
 _PLAIN = {str, int, float, bool, type(None)}
 _TAIL = 4096
+SYNC_WINDOW_SECONDS = 0.05
 
 
 def _jsonable(value: Any) -> Any:
@@ -99,6 +101,7 @@ class Ledger:
         self.on_write: Callable[[dict[str, Any]], None] | None = None
         self._held: list[tuple[dict[str, Any], str]] | None = None
         self._sync = True
+        self._synced_at = float("-inf")
         self._opening: tuple[int, str, bool] = (0, "", False)
 
     @classmethod
@@ -195,10 +198,11 @@ class Ledger:
     def write(self, record: dict[str, Any], line: str) -> dict[str, Any]:
         """Write a record that ``prepare`` built as the next one; a failed write leaves the file as it was.
 
-        Every record is written at once. Two kinds skip their own fsync, since losing them in a power cut only
-        repeats work: a ``run`` before the ledger holds a ``sealed_open`` (a development run, which a synced gate or
-        verdict always follows) and ``items`` of explored data (the synced ``explored`` record follows at once).
-        The next synced record's fsync makes them durable too. A held-out run, gate, opening, or verdict is synced.
+        Every record is written at once and fsynced, except a development run (a ``run`` before the ledger holds a
+        ``sealed_open``) written within ``SYNC_WINDOW_SECONDS`` of this ledger's last fsync. Its line is made
+        durable by the next fsync, at the latest the rung's gate. So a power cut loses at most that window of
+        development runs, which rerun; an evaluator slower than the window gets every run fsynced. A held-out
+        run, gate, opening, or verdict is always fsynced, and no record's bytes depend on the timing.
         """
         if self._held is not None and record["event"] == "preflight":
             self._held.append((record, line))
@@ -212,10 +216,9 @@ class Ledger:
         return record
 
     def _deferrable(self, record: dict[str, Any]) -> bool:
-        """Return whether a record may skip its fsync: a development run, or items someone explored."""
-        if record["event"] == "items":
-            return record["payload"].get("use") == "explored"
-        return record["event"] == "run" and not self._opened()
+        """Return whether a record may skip its fsync: a development run soon after this ledger's last fsync."""
+        recent = time.monotonic() - self._synced_at < SYNC_WINDOW_SECONDS
+        return record["event"] == "run" and recent and not self._opened()
 
     def _opened(self) -> bool:
         """Return whether ``entries`` holds a ``sealed_open``, reading only entries added since the last call.
@@ -270,6 +273,7 @@ class Ledger:
                     data = data[handle.write(data) :]
                 if self._sync:
                     os.fsync(handle.fileno())
+                    self._synced_at = time.monotonic()
             except OSError:
                 os.ftruncate(handle.fileno(), start)
                 raise
