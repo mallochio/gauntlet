@@ -139,12 +139,18 @@ def storable_info(value: Any, _path: frozenset[int] = frozenset()) -> Any:
 
 
 def _storable(value: Any, path: frozenset[int]) -> Any:
-    """Convert one info value, handing each value inside it back to ``storable_info``."""
+    """Convert one info value, handing each value inside it back to ``storable_info``.
+
+    A dict of plain floats under string keys, such as a run's item scores, needs no converting unless a key is too long.
+    """
     if isinstance(value, float):
         return value if math.isfinite(value) else repr(value)
     if isinstance(value, (dict, list, tuple)):
         if id(value) in path or len(path) >= _DEPTH_LIMIT:
             return shown(value)
+        if type(value) is dict and set(map(type, value)) <= {str} and plain_floats(value):
+            if max(map(len, value), default=0) <= INFO_TEXT_LIMIT:
+                return dict(value)
         inner = path | {id(value)}
         if isinstance(value, dict):
             return {shown(key, str): storable_info(item, inner) for key, item in value.items()}
