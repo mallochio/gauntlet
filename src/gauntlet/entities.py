@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from gauntlet.fingerprint import SCALAR_TYPES, canonical_json, immutable, stable_value
+from gauntlet.fingerprint import canonical_json, stable_value
 from gauntlet.seed_reuse import rung_first_seed
+from gauntlet.split_memo import SplitMemo
 from gauntlet.synthetic import Rung
 
 if TYPE_CHECKING:
@@ -69,23 +70,18 @@ class Split:
         encoded = canonical_json({"name": self.name, "items": self.items, "cluster_key": self.cluster_key}).encode()
         return hashlib.sha256(encoded).hexdigest()
 
-    def _memo(self, name: str, compute: Callable[[], T], other: Split | None = None) -> T:
-        """Return ``compute()``, kept only when every item is an exact str, int, float, bool, None, or tuple of them.
+    def _memo(self, name: str, compute: Callable[[], T], other: Split | None = None, *, plain: bool = True) -> T:
+        """Return ``compute()``, kept while the items cannot have changed, as ``SplitMemo`` describes.
 
-        Other items, such as dicts, are read on every call. A result with ``other`` is kept there by this fingerprint.
+        A result with ``other`` is kept there by this fingerprint, and only when both splits' items cannot change.
         """
         memo = self.__dict__.get("_memo_state")
-        if memo is None or memo[0] is not self.items:
-            fixed = SCALAR_TYPES.issuperset(map(type, self.items)) or all(map(immutable, self.items))
-            memo = (self.items, fixed, {})
+        if memo is None or memo.items is not self.items:
+            memo = SplitMemo(self.items)
             object.__setattr__(self, "_memo_state", memo)
-        if not memo[1]:
-            return compute()
         if other is not None:
-            return other._memo(f"{name} {self.fingerprint}", compute)
-        if name not in memo[2]:
-            memo[2][name] = compute()
-        return memo[2][name]
+            return other._memo(f"{name} {self.fingerprint}", compute, plain=False) if memo.fixed else compute()
+        return memo.get(name, compute, plain=plain)
 
 
 @dataclass(frozen=True)
