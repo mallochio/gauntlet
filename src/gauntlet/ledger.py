@@ -42,6 +42,42 @@ def _record_hash(record: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical_json(body).encode()).hexdigest()
 
 
+def _raise_decode_error(path: Path) -> None:
+    """Raise the UTF-8 error that decoding the whole file gives, if any, so it wins over a bad line as before."""
+    path.read_text(encoding="utf-8")
+
+
+def _read_records(path: Path) -> list[dict[str, Any]]:
+    """Parse a ledger file one line at a time, without holding the whole text and all its lines at once.
+
+    Splitting each b"\\n"-ended chunk with ``str.splitlines`` gives the same lines and line numbers as splitting the
+    whole decoded text, and a UTF-8 error anywhere in the file still wins over a bad line, with the same message.
+    """
+    entries: list[dict[str, Any]] = []
+    line_number = 0
+    with path.open("rb") as handle:
+        for chunk in handle:
+            try:
+                text = chunk.decode("utf-8")
+            except UnicodeDecodeError:
+                _raise_decode_error(path)
+                raise
+            for line in text.splitlines():
+                line_number += 1
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    _raise_decode_error(path)
+                    raise LedgerIntegrityError(f"ledger line {line_number} is not valid JSON") from exc
+                if not isinstance(record, dict):
+                    _raise_decode_error(path)
+                    raise LedgerIntegrityError(f"ledger line {line_number} is not an object")
+                entries.append(record)
+    return entries
+
+
 class Ledger:
     """An append-only hash-chained ledger."""
 
@@ -59,18 +95,7 @@ class Ledger:
             ledger_path.parent.mkdir(parents=True, exist_ok=True)
             ledger_path.touch()
             return cls(ledger_path, [])
-        entries: list[dict[str, Any]] = []
-        for line_number, line in enumerate(ledger_path.read_text(encoding="utf-8").splitlines(), start=1):
-            if not line.strip():
-                continue
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise LedgerIntegrityError(f"ledger line {line_number} is not valid JSON") from exc
-            if not isinstance(record, dict):
-                raise LedgerIntegrityError(f"ledger line {line_number} is not an object")
-            entries.append(record)
-        ledger = cls(ledger_path, entries)
+        ledger = cls(ledger_path, _read_records(ledger_path))
         ledger.verify()
         return ledger
 
