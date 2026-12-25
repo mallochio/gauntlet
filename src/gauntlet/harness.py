@@ -10,6 +10,7 @@ list those under ``harness``.
 
 from __future__ import annotations
 
+import functools
 import site
 import sys
 import sysconfig
@@ -55,9 +56,15 @@ def _own_source(module: ModuleType) -> Path | None:
     if not path.is_absolute() or not path.is_file():
         return None
     path = path.resolve()
+    return path if _outside_installed(path) else None
+
+
+@functools.lru_cache(maxsize=4096)
+def _outside_installed(path: Path) -> bool:
+    """Return whether a resolved path lies outside Gauntlet, package directories, and the installed roots."""
     if _PACKAGE_DIRS & set(path.parts) or path.is_relative_to(_GAUNTLET):
-        return None
-    return None if any(path.is_relative_to(root) for root in _INSTALLED) else path
+        return False
+    return not any(path.is_relative_to(root) for root in _INSTALLED)
 
 
 def _label(module: ModuleType, path: Path) -> str:

@@ -13,14 +13,40 @@ from pathlib import Path
 from typing import Any, cast
 
 _VERIFIED: dict[Path, tuple[bytes, tuple[dict[str, Any], ...]]] = {}
+_PLAIN = {str, int, float, bool, type(None)}
 
 
 class LedgerIntegrityError(RuntimeError):
     """Raised when a ledger line or hash chain does not verify."""
 
 
+def _refuse(*args: object, **kwargs: object) -> Any:
+    """Refuse a change to a record that ``Ledger._reopen`` shares with its verified cache."""
+    del args, kwargs
+    raise TypeError("this ledger record is read-only, as read from its verified file; copy it to change it")
+
+
+class _Record(dict):
+    """A record parsed by ``Ledger._reopen``: a dict that refuses changes, so it always matches its verified line."""
+
+    __slots__ = ()
+    __setitem__ = __delitem__ = __ior__ = clear = pop = popitem = setdefault = update = _refuse
+
+
+class _Values(list):
+    """A list inside such a record, which refuses changes for the same reason."""
+
+    __slots__ = ()
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _refuse
+    append = clear = extend = insert = pop = remove = reverse = sort = _refuse
+
+
 def _jsonable(value: Any) -> Any:
-    """Convert dataclasses, enums, and containers into JSON-safe values."""
+    """Convert dataclasses, enums, and containers into JSON-safe values; copy a str-keyed dict of plain values whole."""
+    if type(value) is dict and set(map(type, value)) <= {str}:
+        if set(map(type, value.values())) <= _PLAIN:
+            return dict(sorted(value.items()))
+        return {key: _jsonable(value[key]) for key in sorted(value)}
     if is_dataclass(value):
         return _jsonable(asdict(cast(Any, value)))
     if isinstance(value, Enum):
@@ -56,8 +82,28 @@ def _read_records(path: Path) -> list[dict[str, Any]]:
         return _parse_chunks(handle, lambda: _raise_decode_error(path))
 
 
-def _parse_chunks(chunks: Iterable[bytes], decode_all: Callable[[], object]) -> list[dict[str, Any]]:
+def _read_only_values(values: list[Any]) -> _Values:
+    """Return a list and any lists nested in it as lists that refuse changes."""
+    if list in map(type, values):
+        return _Values(_read_only_values(value) if type(value) is list else value for value in values)
+    return _Values(values)
+
+
+def _read_only(parsed: dict[str, Any]) -> _Record:
+    """Return a parsed JSON object as one that refuses changes; its nested objects were already built this way."""
+    if list in map(type, parsed.values()):
+        return _Record(
+            (key, _read_only_values(value) if type(value) is list else value) for key, value in parsed.items()
+        )
+    return _Record(parsed)
+
+
+def _parse_chunks(
+    chunks: Iterable[bytes], decode_all: Callable[[], object], build: Callable[[Any], Any] | None = None
+) -> list[dict[str, Any]]:
     """Parse b"\\n"-ended chunks of a ledger into records; ``decode_all`` decodes the whole content.
+
+    ``build``, when given, turns each parsed JSON object into the one kept.
 
     Splitting each b"\\n"-ended chunk with ``str.splitlines`` gives the same lines and line numbers as splitting the
     whole decoded text, and a UTF-8 error anywhere in the content still wins over a bad line, with the same message,
@@ -76,7 +122,7 @@ def _parse_chunks(chunks: Iterable[bytes], decode_all: Callable[[], object]) -> 
             if not line.strip():
                 continue
             try:
-                record = json.loads(line)
+                record = json.loads(line, object_hook=build)
             except json.JSONDecodeError as exc:
                 decode_all()
                 raise LedgerIntegrityError(f"ledger line {line_number} is not valid JSON") from exc
@@ -130,7 +176,8 @@ class Ledger:
         are an exact prefix of the file, only the rest is parsed and checked, continuing the hash chain. Anything
         else, including any problem in the new lines, gets the full check ``open`` does on the same bytes and raises
         its error. Only bytes that end with a complete line are kept, since only they split into the same lines
-        once more follow; ``_VERIFIED`` maps each resolved path to those bytes and their records.
+        once more follow; ``_VERIFIED`` maps each resolved path to those bytes and their records. Those records
+        refuse changes and each ledger gets its own list of them, so no caller can make the cache differ from the file.
         """
         ledger_path = Path(path)
         key = ledger_path.resolve()
@@ -140,12 +187,12 @@ class Ledger:
         if cached is not None and content.startswith(cached[0]):
             known, previous = cached
             try:
-                entries = [*previous, *_parse_chunks(io.BytesIO(content[len(known) :]), lambda: None)]
+                entries = [*previous, *_parse_chunks(io.BytesIO(content[len(known) :]), lambda: None, _read_only)]
                 _verify_chain(entries, len(previous))
             except (LedgerIntegrityError, UnicodeDecodeError):
                 entries = None
         if entries is None:
-            entries = _parse_chunks(io.BytesIO(content), lambda: content.decode("utf-8"))
+            entries = _parse_chunks(io.BytesIO(content), lambda: content.decode("utf-8"), _read_only)
             _verify_chain(entries, 0)
         if content.endswith(b"\n"):
             _VERIFIED[key] = (content, tuple(entries))
@@ -160,7 +207,7 @@ class Ledger:
         return self.write(*self.prepare(event, payload))
 
     def prepare(self, event: str, payload: dict[str, Any] | None = None) -> tuple[dict[str, Any], str]:
-        """Return the next record and the exact line that writes it, without writing anything."""
+        """Return the next record and its line: the hashed body with ``"hash"`` inserted after ``"event"``, by key order."""
         if not event:
             raise ValueError("ledger event must not be empty")
         previous_hash = self.entries[-1]["hash"] if self.entries else ""
@@ -170,8 +217,10 @@ class Ledger:
             "payload": _jsonable({} if payload is None else payload),
             "prev_hash": previous_hash,
         }
-        record["hash"] = _record_hash(record)
-        return record, _canonical_json(record) + "\n"
+        body = _canonical_json(record)
+        record["hash"] = hashlib.sha256(body.encode()).hexdigest()
+        split = len(_canonical_json({"event": event})) - 1
+        return record, f'{body[:split]},"hash":"{record["hash"]}"{body[split:]}\n'
 
     def write(self, record: dict[str, Any], line: str) -> dict[str, Any]:
         """Write a record that ``prepare`` built as the next one; a failed write leaves the file as it was."""

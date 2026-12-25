@@ -13,7 +13,8 @@ import pytest
 
 from gauntlet import Arm, Claim, Ladder, Rung, RunContext, Split, Splits, Study, Verdict, paired_t_test, run_study
 from gauntlet.monte_carlo import SimulatedSeeds, run_many, seeded_rungs, simulated_study, verdict_rate
-from gauntlet.skew import pooled_skew
+from gauntlet.skew import pooled_skew, simulated_limits, table_sizes
+from gauntlet.skew_limits import stored_limits, version_group
 
 _JITTER = (0.002, -0.002, 0.001, -0.001, 0.003, -0.003, 0.0015, -0.0015, 0.0005, -0.0005)
 _RESULTS = Path(__file__).parents[2] / "examples"
@@ -59,6 +60,18 @@ def test_pooled_skew_removes_each_rungs_own_effect_and_scale() -> None:
     assert check.skew == pytest.approx(0.0, abs=1e-12)
     assert check.median_skew == pytest.approx(0.0, abs=1e-12)
     assert not check.toward_harm and not check.toward_benefit
+
+
+@pytest.mark.skipif(version_group() is None, reason="the stored skew limits are read only where they were checked")
+@pytest.mark.parametrize("sizes", table_sizes(), ids=lambda sizes: "-".join(map(str, sizes)))
+def test_every_stored_skew_limit_is_the_simulated_one_bit_for_bit(sizes: tuple[int, ...]) -> None:
+    """A change to the simulation, or to Python's random or statistics, must fail here, not serve stale limits."""
+    stored = stored_limits(sizes)
+
+    assert stored is not None
+    assert [limit.hex() for limit in stored] == [limit.hex() for limit in simulated_limits(sizes)], (
+        "regenerate the table with gauntlet.skew.print_table_group()"
+    )
 
 
 def test_one_failed_seed_among_identical_seeds_is_caught_by_the_median_measure() -> None:

@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from gauntlet.item_use import notes
-from gauntlet.ledger import Ledger
+from gauntlet.ledger import Ledger, _Record
 
 if TYPE_CHECKING:
     from gauntlet.climb import Climb
+
+_EVENTS = ("climb", "climb_opened", "climb_result", "climb_try_started", "climb_try", "climb_final_run")
+_READ: dict[tuple[str, str], tuple[int, str, dict[str, list[dict[str, Any]]], list[ClimbTry]]] = {}
 
 
 @dataclass(frozen=True)
@@ -41,7 +44,7 @@ class ClimbResult:
 
 @dataclass(frozen=True)
 class ClimbRecord:
-    """The entries of one climb, in the order they were written."""
+    """The entries of one climb, in the order they were written; ``tries`` holds every try that ended, as ``ended``."""
 
     settings: dict[str, str] | None
     begun: list[dict[str, Any]]
@@ -49,32 +52,39 @@ class ClimbRecord:
     winner: str | None
     final_runs: list[dict[str, Any]]
     result: ClimbResult | None
+    tries: list[ClimbTry] = field(default_factory=list)
 
     @classmethod
     def read(cls, record: Ledger, climb: str) -> ClimbRecord:
-        """Read one climb's entries from the campaign record."""
+        """Read one climb's entries from the campaign record, reading only entries added since the last call.
 
-        def payloads(event: str) -> list[dict[str, Any]]:
-            """Return this climb's payloads for one event, each with its place in the record."""
-            entries = record.events(event)
-            return [
-                {**entry["payload"], "seq": entry["seq"]} for entry in entries if entry["payload"]["climb"] == climb
-            ]
-
-        settings, winner, result = (payloads(event) for event in ("climb", "climb_opened", "climb_result"))
+        What was found is kept per file and climb only while the record still holds, at the same place, the entry
+        it last read; each hash covers the one before it, so the earlier entries are then the same ones, as in
+        ``item_use._used``. Any other record is read from the start. Every read shares the payloads it hands out,
+        so they refuse changes.
+        """
+        entries = record.entries
+        key = (str(record.path), climb)
+        count, head, found, tries = _READ.get(key, (0, "", {}, []))
+        if not found or count > len(entries) or (count and entries[count - 1]["hash"] != head):
+            count, found, tries = 0, {event: [] for event in _EVENTS}, []
+        for entry in entries[count:]:
+            payloads = found.get(entry.get("event", ""))
+            if payloads is not None and entry["payload"]["climb"] == climb:
+                payloads.append(_Record({**entry["payload"], "seq": entry["seq"]}))
+                if entry["event"] == "climb_try":
+                    tries.append(ClimbTry(**{part: payloads[-1][part] for part in ClimbTry.__dataclass_fields__}))
+        _READ[key] = (len(entries), entries[-1]["hash"] if entries else "", found, tries)
+        settings, winner, result = (found[event] for event in ("climb", "climb_opened", "climb_result"))
         return cls(
             settings[0]["settings"] if settings else None,
-            payloads("climb_try_started"),
-            payloads("climb_try"),
+            list(found["climb_try_started"]),
+            list(found["climb_try"]),
             winner[0]["winner"] if winner else None,
-            payloads("climb_final_run"),
+            list(found["climb_final_run"]),
             ClimbResult(**result[0]["result"]) if result else None,
+            list(tries),
         )
-
-    @property
-    def tries(self) -> list[ClimbTry]:
-        """Return every try that ended, scored or crashed."""
-        return [ClimbTry(**{key: end[key] for key in ClimbTry.__dataclass_fields__}) for end in self.ended]
 
     @property
     def best(self) -> ClimbTry | None:
