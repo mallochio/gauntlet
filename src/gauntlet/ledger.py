@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, is_dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any, cast
+
+_VERIFIED: dict[Path, tuple[bytes, tuple[dict[str, Any], ...]]] = {}
 
 
 class LedgerIntegrityError(RuntimeError):
@@ -48,34 +51,54 @@ def _raise_decode_error(path: Path) -> None:
 
 
 def _read_records(path: Path) -> list[dict[str, Any]]:
-    """Parse a ledger file one line at a time, without holding the whole text and all its lines at once.
+    """Parse a ledger file one line at a time, without holding the whole text and all its lines at once."""
+    with path.open("rb") as handle:
+        return _parse_chunks(handle, lambda: _raise_decode_error(path))
+
+
+def _parse_chunks(chunks: Iterable[bytes], decode_all: Callable[[], object]) -> list[dict[str, Any]]:
+    """Parse b"\\n"-ended chunks of a ledger into records; ``decode_all`` decodes the whole content.
 
     Splitting each b"\\n"-ended chunk with ``str.splitlines`` gives the same lines and line numbers as splitting the
-    whole decoded text, and a UTF-8 error anywhere in the file still wins over a bad line, with the same message.
+    whole decoded text, and a UTF-8 error anywhere in the content still wins over a bad line, with the same message,
+    because ``decode_all`` runs before any line error is raised.
     """
     entries: list[dict[str, Any]] = []
     line_number = 0
-    with path.open("rb") as handle:
-        for chunk in handle:
+    for chunk in chunks:
+        try:
+            text = chunk.decode("utf-8")
+        except UnicodeDecodeError:
+            decode_all()
+            raise
+        for line in text.splitlines():
+            line_number += 1
+            if not line.strip():
+                continue
             try:
-                text = chunk.decode("utf-8")
-            except UnicodeDecodeError:
-                _raise_decode_error(path)
-                raise
-            for line in text.splitlines():
-                line_number += 1
-                if not line.strip():
-                    continue
-                try:
-                    record = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    _raise_decode_error(path)
-                    raise LedgerIntegrityError(f"ledger line {line_number} is not valid JSON") from exc
-                if not isinstance(record, dict):
-                    _raise_decode_error(path)
-                    raise LedgerIntegrityError(f"ledger line {line_number} is not an object")
-                entries.append(record)
+                record = json.loads(line)
+            except json.JSONDecodeError as exc:
+                decode_all()
+                raise LedgerIntegrityError(f"ledger line {line_number} is not valid JSON") from exc
+            if not isinstance(record, dict):
+                decode_all()
+                raise LedgerIntegrityError(f"ledger line {line_number} is not an object")
+            entries.append(record)
     return entries
+
+
+def _verify_chain(entries: list[dict[str, Any]], start: int) -> None:
+    """Raise when the sequence or hash chain breaks at or after ``entries[start]``; earlier records verified."""
+    previous_hash = entries[start - 1]["hash"] if start else ""
+    for index, record in enumerate(entries[start:], start=start + 1):
+        if record.get("seq") != index:
+            raise LedgerIntegrityError(f"ledger sequence expected {index}, got {record.get('seq')!r}")
+        if record.get("prev_hash") != previous_hash:
+            raise LedgerIntegrityError(f"ledger sequence {index} has a broken previous hash")
+        expected = _record_hash(record)
+        if record.get("hash") != expected:
+            raise LedgerIntegrityError(f"ledger sequence {index} does not match its hash")
+        previous_hash = expected
 
 
 class Ledger:
@@ -99,18 +122,38 @@ class Ledger:
         ledger.verify()
         return ledger
 
+    @classmethod
+    def _reopen(cls, path: str | Path, data: bytes | None = None) -> Ledger:
+        """Open an existing ledger like ``open``, verifying only the lines added since this process last verified it.
+
+        ``data`` is the file's content when the caller already read it. When the bytes this process last verified
+        are an exact prefix of the file, only the rest is parsed and checked, continuing the hash chain. Anything
+        else, including any problem in the new lines, gets the full check ``open`` does on the same bytes and raises
+        its error. Only bytes that end with a complete line are kept, since only they split into the same lines
+        once more follow; ``_VERIFIED`` maps each resolved path to those bytes and their records.
+        """
+        ledger_path = Path(path)
+        key = ledger_path.resolve()
+        content = ledger_path.read_bytes() if data is None else data
+        cached = _VERIFIED.pop(key, None)
+        entries: list[dict[str, Any]] | None = None
+        if cached is not None and content.startswith(cached[0]):
+            known, previous = cached
+            try:
+                entries = [*previous, *_parse_chunks(io.BytesIO(content[len(known) :]), lambda: None)]
+                _verify_chain(entries, len(previous))
+            except (LedgerIntegrityError, UnicodeDecodeError):
+                entries = None
+        if entries is None:
+            entries = _parse_chunks(io.BytesIO(content), lambda: content.decode("utf-8"))
+            _verify_chain(entries, 0)
+        if content.endswith(b"\n"):
+            _VERIFIED[key] = (content, tuple(entries))
+        return cls(ledger_path, entries)
+
     def verify(self) -> None:
         """Raise when the sequence or hash chain is broken."""
-        previous_hash = ""
-        for index, record in enumerate(self.entries, start=1):
-            if record.get("seq") != index:
-                raise LedgerIntegrityError(f"ledger sequence expected {index}, got {record.get('seq')!r}")
-            if record.get("prev_hash") != previous_hash:
-                raise LedgerIntegrityError(f"ledger sequence {index} has a broken previous hash")
-            expected = _record_hash(record)
-            if record.get("hash") != expected:
-                raise LedgerIntegrityError(f"ledger sequence {index} does not match its hash")
-            previous_hash = expected
+        _verify_chain(self.entries, 0)
 
     def append(self, event: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         """Append one hash-chained record and fsync it to disk."""
