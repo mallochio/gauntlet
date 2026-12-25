@@ -98,6 +98,8 @@ class Ledger:
         self.entries = entries
         self.on_write: Callable[[dict[str, Any]], None] | None = None
         self._held: list[tuple[dict[str, Any], str]] | None = None
+        self._sync = True
+        self._opening: tuple[int, str, bool] = (0, "", False)
 
     @classmethod
     def open(cls, path: str | Path) -> Ledger:
@@ -155,7 +157,7 @@ class Ledger:
         _verify_chain(self.entries, 0)
 
     def append(self, event: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Append one hash-chained record and fsync it to disk."""
+        """Append one hash-chained record and fsync it to disk (except as ``write`` says)."""
         return self.write(*self.prepare(event, payload))
 
     def prepare(self, event: str, payload: dict[str, Any] | None = None) -> tuple[dict[str, Any], str]:
@@ -191,17 +193,43 @@ class Ledger:
                 self._held = None
 
     def write(self, record: dict[str, Any], line: str) -> dict[str, Any]:
-        """Write a record that ``prepare`` built as the next one; a failed write leaves the file as it was."""
+        """Write a record that ``prepare`` built as the next one; a failed write leaves the file as it was.
+
+        Every record is written at once. Two kinds skip their own fsync, since losing them in a power cut only
+        repeats work: a ``run`` before the ledger holds a ``sealed_open`` (a development run, which a synced gate or
+        verdict always follows) and ``items`` of explored data (the synced ``explored`` record follows at once).
+        The next synced record's fsync makes them durable too. A held-out run, gate, opening, or verdict is synced.
+        """
         if self._held is not None and record["event"] == "preflight":
             self._held.append((record, line))
             self.entries.append(record)
             return record
         self._flush()
-        self._kept(line)
+        self._kept(line, not self._deferrable(record))
         self.entries.append(record)
         if self.on_write is not None:
             self.on_write(record)
         return record
+
+    def _deferrable(self, record: dict[str, Any]) -> bool:
+        """Return whether a record may skip its fsync: a development run, or items someone explored."""
+        if record["event"] == "items":
+            return record["payload"].get("use") == "explored"
+        return record["event"] == "run" and not self._opened()
+
+    def _opened(self) -> bool:
+        """Return whether ``entries`` holds a ``sealed_open``, reading only entries added since the last call.
+
+        The answer is kept only while ``entries`` still holds, at the same place, the entry it last read; each hash
+        covers the one before it, so the earlier entries are then the same ones. Anything else reads them all again.
+        """
+        entries = self.entries
+        count, head, opened = self._opening
+        if count > len(entries) or (count and entries[count - 1]["hash"] != head):
+            count, opened = 0, False
+        opened = opened or any(entry["event"] == "sealed_open" for entry in entries[count:])
+        self._opening = (len(entries), entries[-1]["hash"] if entries else "", opened)
+        return opened
 
     def _flush(self) -> None:
         """Write the held preflight records with one fsync; if that fails, drop them from ``entries`` too."""
@@ -218,8 +246,9 @@ class Ledger:
             if self.on_write is not None:
                 self.on_write(record)
 
-    def _kept(self, data: str) -> None:
-        """Store lines, explaining that a failed write kept nothing and rerunning resumes."""
+    def _kept(self, data: str, sync: bool = True) -> None:
+        """Store lines, fsyncing them unless ``sync`` is false, explaining that a failed write kept nothing."""
+        self._sync = sync
         try:
             self._store(data)
         except OSError as exc:
@@ -228,16 +257,19 @@ class Ledger:
                 "rerunning the same command resumes the study"
             )
             raise (OSError(exc.errno, message) if exc.errno else OSError(message)) from exc
+        finally:
+            self._sync = True
 
     def _store(self, line: str) -> None:
-        """Write one line to disk and fsync it, cutting the file back to where it was if any step fails."""
+        """Write lines to disk and fsync them unless ``_kept`` deferred it, cutting the file back if any step fails."""
         with self.path.open("ab", buffering=0) as handle:
             start = handle.seek(0, os.SEEK_END)
             try:
                 data = line.encode("utf-8")
                 while data:
                     data = data[handle.write(data) :]
-                os.fsync(handle.fileno())
+                if self._sync:
+                    os.fsync(handle.fileno())
             except OSError:
                 os.ftruncate(handle.fileno(), start)
                 raise
