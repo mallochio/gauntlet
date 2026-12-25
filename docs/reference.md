@@ -315,7 +315,9 @@ The run directory is the unit of resume. Use a new directory for a new registrat
 
 ### Parallel evaluator calls: `workers=`
 
-By default `run_study` calls the evaluator once at a time. `run_study(study, run_dir, workers=8)`, which
+`run_study`, `study.check()`, and `Climb` take `workers=`; the rules below hold for all three, and
+[`Climb`](#climb-raise-a-metric-within-a-budget) and [`study.check()`](#studycheck-line-by-line) say which
+calls overlap there. By default `run_study` calls the evaluator once at a time. `run_study(study, run_dir, workers=8)`, which
 also works with `campaign=` and for a brief's variant, calls it for up to 8 runs of one seed batch at once,
 in threads of the same process. Use it when the evaluator waits on something else, such as a model API or
 a training job on another machine. Threads share one Python interpreter, so CPU-bound Python code in the
@@ -336,7 +338,7 @@ evaluator gains nothing.
   running return.
 - **Held-out rules do not change.** Only runs within one seed batch overlap. The confirm rung's calls
   start only after its `sealed_open` record is on disk, and the gates, extensions, and preflights between
-  batches run as before. Preflight checks, `study.check()`, and `Climb` still call the evaluator once at a time.
+  batches run as before. `run_study` still runs preflight checks one at a time.
 
 ### Campaigns: every try at one question
 
@@ -466,7 +468,7 @@ built without a brief keeps its spec hash, since `variant` enters the hash only 
 ## `Climb`: raise a metric within a budget
 
 `Climb(name, metric, score, splits, start, budget, campaign, direction="higher", seeds=1, margin=0.0,
-final_seeds=5)` tries changes one after another. All arguments are keywords. `score(candidate, context)`
+final_seeds=5, workers=1)` tries changes one after another. All arguments are keywords. `score(candidate, context)`
 has the same form as a Study's evaluator. `context.rung.label` is `"climb"` for a try and `"final"` for
 the held-out comparison, `context.rung.examples` is the split's size, and `context.rung.seeds` has no meaning.
 
@@ -479,6 +481,12 @@ the held-out comparison, `context.rung.examples` is the split's size, and `conte
   seeds, which does not count the choice of held-out items. It returns `None`, and leaves the held-out split closed, while no try has
   beaten the start. After it opens the split, the climb takes no new tries.
 - `climb.remaining` is how many more tries fit in the budget. `climb.sheet()` renders the climb as Markdown.
+- `workers` above 1 calls `score` for up to that many seeds of one try, or of `finish`'s held-out runs, at
+  once in threads, under the [`workers=` rules](#parallel-evaluator-calls-workers): `score` must be
+  thread-safe, and the campaign record gets the same entries with the same bytes as with one worker. Tries
+  still run one after another, and `finish` starts no held-out call until its opening entries are on disk.
+  A crash records the first crashed seed in serial order, and calls not started yet are cancelled; with
+  `finish`, up to `2 * workers` held-out calls may already be running and are made again on the next call.
 
 **Budget.** `budget` counts scoring runs, not time or money. `2 * final_seeds` runs are held back for
 `finish`. When the rest is spent, `attempt` raises `ClimbStoppedError`.
@@ -489,7 +497,7 @@ try cut off by a kill counts all its seeds. If a held-out run crashes, `finish` 
 `ClimbStoppedError`; call it again and it makes only the missing runs, past the budget if it must. Return a
 capped loss if divergence should count as a bad score instead of a crash.
 
-**What is frozen.** The first attempt freezes every argument except `campaign`. A later change raises
+**What is frozen.** The first attempt freezes every argument except `campaign` and `workers`. A later change raises
 `SpecChangedError`. Of the scoring code, only the source of `score` itself is compared, so an edit to a
 helper it calls or to a data file is not noticed. A new `name` starts a new climb with a new budget.
 
@@ -810,7 +818,7 @@ study needs fresh held-out data. A study killed at a screen never opened it. On 
 
 ## `study.check()` line by line
 
-`study.check(pilot=True)` returns a `StudyCheck`; `print(study.check())` shows it. It writes no
+`study.check(pilot=True, workers=1)` returns a `StudyCheck`; `print(study.check())` shows it. It writes no
 ledger and opens no held-out data. The pilot uses two seeds per arm on the first rung's development
 split. Its seeds start at `first_seed` plus the largest seed cap of any rung, so no rung can run
 them. It also scores the baseline once on the second half of the development split, to see whether
@@ -868,6 +876,12 @@ prints everything else. The check runs every preflight check once per arm at eac
 check, and skips the pilot when a check fails on the first rung, where the run would stop before any
 later rung. A check can call the evaluator, and the dry run does not count those calls. It does not
 write the ledger or reserve the held-out split.
+
+`study.check(workers=4)` runs the preflight checks of up to 4 rung and arm pairs at once, each pair's
+checks in order, then the pilot's four paired calls at once, so the checks and the evaluator must be
+thread-safe. The report is the same text as with one worker. The call on half of the development split
+starts only after the paired calls all worked, as it would serially; when one fails, later paired calls
+already running finish and are ignored.
 
 ## Preflight checks
 

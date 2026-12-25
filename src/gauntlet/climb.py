@@ -19,16 +19,18 @@ from __future__ import annotations
 import statistics
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from gauntlet.brief_rules import approval_of, sha
 from gauntlet.campaign import Campaign
-from gauntlet.climb_record import ClimbRecord, ClimbResult, ClimbTry, is_plain, render_climb
+from gauntlet.climb_record import ClimbRecord, ClimbResult, ClimbTry, render_climb, try_started
 from gauntlet.item_use import DEVELOPMENT, HELD_OUT, note_split, reuse_problem
 from gauntlet.ledger import Ledger
+from gauntlet.ordered_calls import Result, checked_workers, record_in_order
 from gauntlet.preflight.core import held_out_content_digest, overlapping_keys
-from gauntlet.run_result import REASON_TEXT_LIMIT, normalized, result_problem, shown
+from gauntlet.run_result import normalized, result_problem, shown
 from gauntlet.spec import Arm, Claim, RunContext, Splits, as_evaluation_result
 from gauntlet.synthetic import Rung
 from gauntlet.t_test import mean_t_test
@@ -40,7 +42,7 @@ class Climb:
     """One hill climb: what is scored, on what data, from where, and with how many scoring runs.
 
     ``margin`` is how much a try must beat the best score by. ``seeds`` runs score each try and
-    ``final_seeds`` score each side of the held-out comparison.
+    ``final_seeds`` score each side of the held-out comparison. ``workers`` scores that many seeds at once.
     """
 
     name: str
@@ -54,6 +56,7 @@ class Climb:
     seeds: int = 1
     margin: float = 0.0
     final_seeds: int = 5
+    workers: int = 1
     _arms: dict[str, Arm] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -61,6 +64,7 @@ class Climb:
         if not self.name.strip():
             raise ValueError("a climb needs a name")
         Claim(metric=self.metric, direction=self.direction)
+        checked_workers(self.workers)
         for label, value, least in (("seeds", self.seeds, 1), ("final_seeds", self.final_seeds, 2)):
             if isinstance(value, bool) or not isinstance(value, int) or value < least:
                 raise ValueError(f"{label} must be a whole number of at least {least}, got {value!r}")
@@ -165,30 +169,27 @@ class Climb:
                     raise ValueError(f"{arm.name!r} already has a score for a different candidate; use a new name")
                 return done
             self._check_open(state)
-            place = record.append("climb_try_started", self._reservation(arm, reason))["seq"]
+            place = record.append("climb_try_started", try_started(self.name, arm, reason, self.seeds))["seq"]
         scores: list[float] = []
-        problem = ""
-        while len(scores) < self.seeds and not problem:
-            score, problem = self._run(arm, "climb", len(scores))
-            scores += [] if score is None else [score]
+        scored, calls = partial(self._scored, arm, scores), lambda seed: partial(self._run, arm, "climb", seed)
+        problem = record_in_order(range(self.seeds), scored, workers=self.workers, call=calls)
         with Campaign(self.campaign)._record() as record:
             state = ClimbRecord.read(record, self.name)
             done = state.scored(arm.name)
             if done is not None:
                 return done
-            mean = None if problem else statistics.fmean(scores)
+            mean = None if problem is not None else statistics.fmean(scores)
             kept = mean is not None and state.winner is None and self._beats(mean, state.best)
-            ended = ClimbTry(arm.name, reason, mean, kept, problem)
-            runs = len(scores) + bool(problem)
+            ended = ClimbTry(arm.name, reason, mean, kept, problem or "")
+            runs = len(scores) + (problem is not None)
             record.append("climb_try", {"climb": self.name, "started": place, "runs": runs, **asdict(ended)})
             return ended
 
-    def _reservation(self, arm: Arm, reason: str) -> dict[str, Any]:
-        """Return the entry that reserves a try's runs, with its candidate when the record can hold it."""
-        entry = {"climb": self.name, "name": arm.name, "reason": reason, "runs": self.seeds}
-        change = arm.change or shown(arm.candidate, limit=REASON_TEXT_LIMIT)
-        entry |= {"change": change, "candidate_hash": sha(arm.candidate)}
-        return {**entry, "candidate": arm.candidate} if is_plain(arm.candidate) else entry
+    def _scored(self, arm: Arm, scores: list[float], seed: int, ran: Result | None) -> str | None:
+        """Add one seed's score, from ``_run`` here or in a worker (``ran``), or return why it crashed."""
+        score, problem = (ran or partial(self._run, arm, "climb", seed))()
+        scores.extend([] if score is None else [score])
+        return problem or None
 
     def _check_open(self, state: ClimbRecord) -> None:
         """Refuse a new try once the climb is finished or its budget cannot pay for one."""
@@ -236,6 +237,7 @@ class Climb:
             if name == self.start.name:
                 return None
             arms = {"start": self.start, "winner": self._arm(state, name)}
+            done = {(side, seed) for side in arms for seed in state.final_scores(side)}
             if state.winner is None:
                 digest = held_out_content_digest(self.splits.held_out)
                 record.append("climb_opened", {"climb": self.name, "winner": name})
@@ -244,9 +246,10 @@ class Climb:
         release = getattr(self.splits.held_out, "release", None)
         if release is not None:
             release(sha([self._settings(), arms["winner"].candidate]))
-        for seed in range(self.seeds, self.seeds + self.final_seeds):
-            for side, arm in arms.items():
-                self._final_run(side, arm, seed)
+        seeds = range(self.seeds, self.seeds + self.final_seeds)
+        runs = [(side, arm, seed) for seed in seeds for side, arm in arms.items() if (side, seed) not in done]
+        write = lambda run, ran: self._final_run(run[0], run[1], run[2], ran)
+        record_in_order(runs, write, workers=self.workers, call=lambda run: partial(self._run, run[1], "final", run[2]))
         return self._record_result(name)
 
     def _arm(self, state: ClimbRecord, name: str) -> Arm:
@@ -262,12 +265,9 @@ class Climb:
             "first, which returns its stored score, then finish()"
         )
 
-    def _final_run(self, side: str, arm: Arm, seed: int) -> None:
-        """Make and record one held-out run unless it is already recorded; stop the climb if it crashes."""
-        with Campaign(self.campaign)._record() as record:
-            if seed in ClimbRecord.read(record, self.name).final_scores(side):
-                return
-        score, problem = self._run(arm, "final", seed)
+    def _final_run(self, side: str, arm: Arm, seed: int, ran: Result | None) -> None:
+        """Make and record one held-out run, or what ``_run`` returned for it in a worker; stop the climb on a crash."""
+        score, problem = (ran or partial(self._run, arm, "final", seed))()
         with Campaign(self.campaign)._record() as record:
             run = {"climb": self.name, "arm": side, "seed": seed, "score": score, "problem": problem}
             record.append("climb_final_run", run)
