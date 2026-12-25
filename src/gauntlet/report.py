@@ -7,7 +7,7 @@ from typing import Any
 
 from gauntlet.gates import Verdict
 from gauntlet.item_baseline import ItemBaseline, item_baseline
-from gauntlet.item_interval import SEEDS_AND_ITEMS, ItemInterval, rung_item_interval
+from gauntlet.item_interval import SEEDS_AND_ITEMS, ItemInterval, table_item_interval
 from gauntlet.item_scores import item_table, unmatched_reason
 from gauntlet.ledger import Ledger
 from gauntlet.pairs import counted_payloads
@@ -25,22 +25,22 @@ RUNG_LINES_SEED_ONLY = (
 )
 
 
-def _arm_mean(study: Study, ledger: Ledger, rung: str, arm: str) -> float | None:
+def _arm_mean(study: Study, runs: list[dict[str, Any]], rung: str, arm: str) -> float | None:
     """Return the mean claim metric for one arm at one rung."""
     values = [
         float(payload["metrics"][study.claim.metric])
-        for payload in ledger.run_records().values()
+        for payload in runs
         if payload.get("rung") == rung and payload.get("arm") == arm and payload.get("status") == "counted"
     ]
     return statistics.fmean(values) if values else None
 
 
-def _gate_line(study: Study, ledger: Ledger, gate: dict[str, Any]) -> str:
-    """Return one readable gate line."""
+def _gate_line(study: Study, runs: list[dict[str, Any]], gate: dict[str, Any]) -> str:
+    """Return one readable gate line from the ledger's run records."""
     rung = str(gate.get("rung", ""))
     action = str(gate.get("action", ""))
-    baseline = _arm_mean(study, ledger, rung, study.baseline.name)
-    treatment = _arm_mean(study, ledger, rung, study.treatment.name)
+    baseline = _arm_mean(study, runs, rung, study.baseline.name)
+    treatment = _arm_mean(study, runs, rung, study.treatment.name)
     if gate.get("estimate") is None or baseline is None or treatment is None:
         return f"  {rung}: {action} ({gate.get('reason', '')})"
     estimate = float(gate["estimate"])
@@ -73,8 +73,8 @@ def _item_line(study: Study, rung: Rung, interval: ItemInterval, baseline: ItemB
 
 def _item_lines(study: Study, ledger: Ledger, rung: Rung) -> list[str]:
     """Return the seed-and-item interval of one rung with any warning, or why recorded item scores gave none."""
-    interval = rung_item_interval(study, ledger, rung)
     table = item_table(study, ledger, rung)
+    interval = table_item_interval(study, table)
     if interval is None or table is None:
         reason = unmatched_reason(study, ledger, rung)
         return [] if reason is None else [f"  {rung.label}: no interval that counts the choice of items; {reason}"]
@@ -138,7 +138,8 @@ def format_summary(study: Study, ledger: Ledger, verdict: Verdict, reason: str) 
         ),
         "Measured at each rung:",
     ]
-    gate_lines = [_gate_line(study, ledger, record["payload"]) for record in ledger.events("gate")]
+    runs = list(ledger.run_records().values())
+    gate_lines = [_gate_line(study, runs, record["payload"]) for record in ledger.events("gate")]
     lines.extend(gate_lines or ["  no rung was run"])
     if gate_lines:
         lines.extend(_coverage_lines(study, ledger))

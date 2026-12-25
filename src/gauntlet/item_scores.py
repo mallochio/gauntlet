@@ -145,9 +145,8 @@ def item_table(study: Study, ledger: Ledger, rung: Rung) -> tuple[list[list[floa
     return baseline, treatment
 
 
-def item_improvements(study: Study, ledger: Ledger, rung: Rung) -> list[list[float]]:
-    """Return per-seed rows of per-item improvements, or nothing unless every seed pair scored the same items."""
-    table = item_table(study, ledger, rung)
+def item_improvements(study: Study, table: tuple[list[list[float]], list[list[float]]] | None) -> list[list[float]]:
+    """Return per-seed rows of per-item improvements from an ``item_table``, or nothing when it is None."""
     if table is None:
         return []
     sign = 1.0 if study.claim.direction == "higher" else -1.0

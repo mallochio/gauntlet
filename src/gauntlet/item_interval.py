@@ -36,7 +36,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from gauntlet.item_scores import item_improvements
+from gauntlet.item_scores import item_improvements, item_table
 from gauntlet.ledger import Ledger
 from gauntlet.synthetic import Rung
 from gauntlet.tdist import t_quantile
@@ -125,4 +125,9 @@ def seed_item_interval(rows: Sequence[Sequence[float]], *, confidence: float = 0
 
 def rung_item_interval(study: Study, ledger: Ledger, rung: Rung) -> ItemInterval | None:
     """Return one rung's seed-and-item interval from the ledger, or None when item scores are missing or ragged."""
-    return seed_item_interval(item_improvements(study, ledger, rung), confidence=1.0 - study.claim.alpha)
+    return table_item_interval(study, item_table(study, ledger, rung))
+
+
+def table_item_interval(study: Study, table: tuple[list[list[float]], list[list[float]]] | None) -> ItemInterval | None:
+    """Return the seed-and-item interval of an ``item_table``, or None when there is no table or it is too small."""
+    return seed_item_interval(item_improvements(study, table), confidence=1.0 - study.claim.alpha)
