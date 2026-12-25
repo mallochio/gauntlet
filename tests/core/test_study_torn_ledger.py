@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import statistics
+from enum import Enum
 from pathlib import Path
 from unittest.mock import patch
 
@@ -115,3 +116,14 @@ def test_a_damaged_study_ledger_stops_with_repair_advice_and_writes_nothing(tmp_
     assert "ledger line 2 is not valid JSON" in result.reason
     assert "restore" in result.reason
     assert ledger_file.read_bytes() == before
+
+
+class _Odd(Enum):
+    KEYS = {10: "a", 9: ("b", 1e16, -0.0), True: None}
+
+
+def test_a_payload_enum_holding_awkward_keys_keeps_its_hash_and_reopens(tmp_path: Path) -> None:
+    ledger = Ledger.open(tmp_path / "ledger.jsonl")
+    record = ledger.append("run", {"odd": _Odd.KEYS, 2: ("é",)})
+    assert record["hash"] == "d709190b9d329a8070d3480cc0affc8aff6d8a02134563b842fb9ab62ecda233"
+    assert Ledger.open(tmp_path / "ledger.jsonl").entries == [record]
