@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from itertools import pairwise
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
-from gauntlet.fingerprint import canonical_json, stable_value
+from gauntlet.fingerprint import SCALAR_TYPES, canonical_json, immutable, stable_value
 from gauntlet.seed_reuse import rung_first_seed
 from gauntlet.synthetic import Rung
 
 if TYPE_CHECKING:
     from gauntlet.referee import Referee
+
+T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -60,8 +62,29 @@ class Split:
     @property
     def fingerprint(self) -> str:
         """Return the SHA-256 fingerprint of the split's name, items, and cluster key."""
+        return self._memo("fingerprint", self._fingerprint)
+
+    def _fingerprint(self) -> str:
+        """Hash the split's name, items, and cluster key."""
         encoded = canonical_json({"name": self.name, "items": self.items, "cluster_key": self.cluster_key}).encode()
         return hashlib.sha256(encoded).hexdigest()
+
+    def _memo(self, name: str, compute: Callable[[], T]) -> T:
+        """Return ``compute()``, kept after the first call only when no item can change in place.
+
+        Items that are all exact ``str``, ``int``, ``float``, ``bool``, or ``None`` values, or tuples of them,
+        cannot change, so their fingerprints and keys are taken once. Any other item, such as a dict, is read
+        again on every call, so an item edited after the split was built still changes the spec hash.
+        """
+        memo = self.__dict__.get("_memo_state")
+        if memo is None or memo[0] is not self.items:
+            memo = (self.items, all(type(item) in SCALAR_TYPES or immutable(item) for item in self.items), {})
+            object.__setattr__(self, "_memo_state", memo)
+        if not memo[1]:
+            return compute()
+        if name not in memo[2]:
+            memo[2][name] = compute()
+        return memo[2][name]
 
 
 @dataclass(frozen=True)

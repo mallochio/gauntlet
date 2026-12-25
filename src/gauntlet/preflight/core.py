@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from types import FunctionType
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 from weakref import WeakSet
 
+from gauntlet.entities import Split
 from gauntlet.fingerprint import canonical_json
 from gauntlet.preflight._types import CheckResult, FingerprintedCheck, PreflightCheck
 
 if TYPE_CHECKING:
-    from gauntlet.spec import RunContext, Split, Study
+    from gauntlet.spec import RunContext, Study
 
 HELD_OUT_CHECK = "core: held-out split used once"
+T = TypeVar("T")
 _HELD_OUT_CHECKS: WeakSet[Callable[[Any, RunContext], CheckResult]] = WeakSet()
 
 
@@ -64,8 +66,18 @@ def deterministic_replay(evaluator: Any) -> PreflightCheck:
     return PreflightCheck("core: deterministic replay", check)
 
 
+def _kept(split: Any, name: str, compute: Callable[[], T]) -> T:
+    """Return ``compute()``, taken once for a ``Split`` whose items cannot change in place."""
+    return split._memo(name, compute) if isinstance(split, Split) else compute()
+
+
 def split_keys(split: Any) -> list[str]:
     """Return each item's declared cluster key, or its repr when unkeyed."""
+    return list(_kept(split, "keys", lambda: _split_keys(split)))
+
+
+def _split_keys(split: Any) -> list[str]:
+    """Read each item's declared cluster key, or its repr when unkeyed."""
     keys: list[str] = []
     for item in split.items:
         if split.cluster_key is not None:
@@ -118,8 +130,11 @@ def held_out_digest(split: Any) -> str:
     """Return the key-based digest the guard wrote before the content-only change, kept to recognise those records."""
     if hasattr(split, "digest"):
         return split.digest
-    entries = sorted(canonical_json([key, item]) for key, item in zip(split_keys(split), split.items, strict=True))
-    return hashlib.sha256("\n".join(entries).encode()).hexdigest()
+    return _kept(
+        split,
+        "key_digest",
+        lambda: _digest(canonical_json([key, item]) for key, item in zip(split_keys(split), split.items, strict=True)),
+    )
 
 
 def held_out_content_digest(split: Any) -> str:
@@ -129,15 +144,25 @@ def held_out_content_digest(split: Any) -> str:
     """
     if hasattr(split, "digest"):
         return split.digest
-    entries = sorted(canonical_json(item) for item in split.items)
-    return hashlib.sha256("\n".join(entries).encode()).hexdigest()
+    return _kept(split, "content_digest", lambda: _digest(canonical_json(item) for item in split.items))
 
 
 def item_hashes(split: Any) -> list[str] | None:
     """Return a short SHA-256 of each distinct item's content, sorted; None for a referee that does not declare them."""
     if hasattr(split, "digest"):
         return split.item_hashes
-    return sorted({hashlib.sha256(canonical_json(item).encode()).hexdigest()[:16] for item in split.items})
+    return list(
+        _kept(
+            split,
+            "item_hashes",
+            lambda: sorted({hashlib.sha256(canonical_json(item).encode()).hexdigest()[:16] for item in split.items}),
+        )
+    )
+
+
+def _digest(entries: Iterable[str]) -> str:
+    """Return the SHA-256 of the sorted entries joined by newlines."""
+    return hashlib.sha256("\n".join(sorted(entries)).encode()).hexdigest()
 
 
 def _matches(record: dict[str, Any], fingerprint: str, digests: tuple[str, ...]) -> bool:
