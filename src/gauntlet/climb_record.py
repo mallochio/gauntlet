@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from gauntlet.item_use import notes
-from gauntlet.ledger import Ledger, _Record
+from gauntlet.ledger import Ledger
+from gauntlet.ledger_parse import _Record
 
 if TYPE_CHECKING:
     from gauntlet.climb import Climb
