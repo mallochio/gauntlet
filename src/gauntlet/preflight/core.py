@@ -66,28 +66,35 @@ def deterministic_replay(evaluator: Any) -> PreflightCheck:
     return PreflightCheck("core: deterministic replay", check)
 
 
-def _kept(split: Any, name: str, compute: Callable[[], T]) -> T:
-    """Return ``compute()``, taken once for a ``Split`` whose items cannot change in place."""
-    return split._memo(name, compute) if isinstance(split, Split) else compute()
+def _kept(split: Any, name: str, compute: Callable[[], T], other: Any = None) -> T:
+    """Return ``compute()``, taken once for a ``Split`` (and ``other`` split) whose items cannot change in place."""
+    if isinstance(split, Split) and (other is None or isinstance(other, Split)):
+        return split._memo(name, compute, other)
+    return compute()
 
 
 def split_keys(split: Any) -> list[str]:
-    """Return each item's declared cluster key, or its repr when unkeyed."""
-    return list(_kept(split, "keys", lambda: _split_keys(split)))
+    """Return each item's declared cluster key, or its repr when unkeyed.
+
+    Keys read through a cluster key are kept for a split whose items cannot change in place; reprs are cheap to
+    take again, so they are not kept.
+    """
+    if split.cluster_key is None:
+        return list(map(repr, split.items))
+    return list(_kept(split, "keys", lambda: _cluster_keys(split)))
 
 
-def _split_keys(split: Any) -> list[str]:
-    """Read each item's declared cluster key, or its repr when unkeyed."""
+def _cluster_keys(split: Any) -> list[str]:
+    """Read each item's declared cluster key, or its repr when the item has none."""
     keys: list[str] = []
     for item in split.items:
-        if split.cluster_key is not None:
-            if isinstance(item, Mapping) and split.cluster_key in item:
-                keys.append(str(item[split.cluster_key]))
-                continue
-            value = getattr(item, split.cluster_key, None)
-            if value is not None:
-                keys.append(str(value))
-                continue
+        if isinstance(item, Mapping) and split.cluster_key in item:
+            keys.append(str(item[split.cluster_key]))
+            continue
+        value = getattr(item, split.cluster_key, None)
+        if value is not None:
+            keys.append(str(value))
+            continue
         keys.append(repr(item))
     return keys
 
@@ -151,13 +158,14 @@ def item_hashes(split: Any) -> list[str] | None:
     """Return a short SHA-256 of each distinct item's content, sorted; None for a referee that does not declare them."""
     if hasattr(split, "digest"):
         return split.item_hashes
-    return list(
-        _kept(
-            split,
-            "item_hashes",
-            lambda: sorted({hashlib.sha256(canonical_json(item).encode()).hexdigest()[:16] for item in split.items}),
-        )
-    )
+    packed = _kept(split, "item_hashes", lambda: b"".join(sorted({_short_hash(item) for item in split.items})))
+    text = packed.hex()
+    return [text[start : start + 16] for start in range(0, len(text), 16)]
+
+
+def _short_hash(item: Any) -> bytes:
+    """Return the first 8 bytes of the SHA-256 of an item's canonical JSON; their hex is the item hash."""
+    return hashlib.sha256(canonical_json(item).encode()).digest()[:8]
 
 
 def _digest(entries: Iterable[str]) -> str:
@@ -257,14 +265,21 @@ def split_disjointness_check(splits: Any = None) -> PreflightCheck:
     return PreflightCheck("core: splits disjoint", split_disjointness)
 
 
+def _kept_disjointness(candidate: Any, context: RunContext) -> CheckResult:
+    """Run ``split_disjointness``, which reads only the splits, once for a pair whose items cannot change in place."""
+    splits = getattr(getattr(context, "study", None), "splits", None)
+    run = lambda: split_disjointness(candidate, context)
+    return run() if splits is None else _kept(splits.dev, "disjoint", run, splits.held_out)
+
+
 def _study_check(check: PreflightCheck) -> Callable[[Any, RunContext], CheckResult] | None:
     """Select the original built-in callable, never a wrapper or a user-defined dispatch method."""
     callback = check.check
     if type(callback) is FingerprintedCheck:
         callback = cast(FingerprintedCheck, callback)._check
-    if callback in (split_disjointness, referee_disjointness) or (
-        type(callback) is FunctionType and callback in _HELD_OUT_CHECKS
-    ):
+    if callback is split_disjointness:
+        return _kept_disjointness
+    if callback is referee_disjointness or (type(callback) is FunctionType and callback in _HELD_OUT_CHECKS):
         return callback
     return None
 

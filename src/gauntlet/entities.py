@@ -69,19 +69,20 @@ class Split:
         encoded = canonical_json({"name": self.name, "items": self.items, "cluster_key": self.cluster_key}).encode()
         return hashlib.sha256(encoded).hexdigest()
 
-    def _memo(self, name: str, compute: Callable[[], T]) -> T:
-        """Return ``compute()``, kept after the first call only when no item can change in place.
+    def _memo(self, name: str, compute: Callable[[], T], other: Split | None = None) -> T:
+        """Return ``compute()``, kept only when every item is an exact str, int, float, bool, None, or tuple of them.
 
-        Items that are all exact ``str``, ``int``, ``float``, ``bool``, or ``None`` values, or tuples of them,
-        cannot change, so their fingerprints and keys are taken once. Any other item, such as a dict, is read
-        again on every call, so an item edited after the split was built still changes the spec hash.
+        Other items, such as dicts, are read on every call. A result with ``other`` is kept there by this fingerprint.
         """
         memo = self.__dict__.get("_memo_state")
         if memo is None or memo[0] is not self.items:
-            memo = (self.items, all(type(item) in SCALAR_TYPES or immutable(item) for item in self.items), {})
+            fixed = SCALAR_TYPES.issuperset(map(type, self.items)) or all(map(immutable, self.items))
+            memo = (self.items, fixed, {})
             object.__setattr__(self, "_memo_state", memo)
         if not memo[1]:
             return compute()
+        if other is not None:
+            return other._memo(f"{name} {self.fingerprint}", compute)
         if name not in memo[2]:
             memo[2][name] = compute()
         return memo[2][name]
