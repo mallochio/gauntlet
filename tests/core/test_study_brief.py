@@ -163,6 +163,28 @@ def test_an_edit_to_another_variants_ledger_stops_the_next_rung(tmp_path: Path, 
         run_study(third)
 
 
+def test_a_torn_last_line_in_another_variants_ledger_does_not_stop_the_next_variant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    brief = _approved(tmp_path, monkeypatch, budget=100.0)
+    big, huge = (
+        brief.variant(Arm(name, {"lift": lift, "steps": 5}), reason="more lift", kill_if="no gain")
+        for name, lift in (("big", 0.2), ("huge", 0.3))
+    )
+    with pytest.raises(BriefHoldError, match="promoted"):
+        run_study(big)
+    record = Ledger.open(Campaign(tmp_path).path)
+    path = tmp_path / record.events("variant")[0]["payload"]["run"] / "ledger.jsonl"
+    whole = path.read_bytes()
+    path.write_bytes(whole + b'{"seq":999,"event":"gate","payload":{"cost":50.0')
+    with pytest.raises(BriefHoldError, match="promoted"):
+        run_study(huge)
+    assert path.read_bytes().startswith(whole)
+    with pytest.raises(BriefHoldError, match="promoted"):
+        run_study(big)
+    assert path.read_bytes() == whole
+
+
 def _controls(brief: Brief) -> list[Study]:
     return [
         brief.variant(Arm(name, {"lift": lift, "steps": 5}), reason="control", kill_if="no gain")
