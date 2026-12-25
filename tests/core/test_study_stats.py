@@ -5,15 +5,32 @@ from __future__ import annotations
 import math
 import random
 import statistics
+import sys
 
 import pytest
 
+from gauntlet.estimates import sample_sd
 from gauntlet.stats import (
     cluster_bootstrap,
     paired_bootstrap,
     power_of_test,
     required_sample_size,
 )
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="Python 3.10 scales the values before stdev")
+def test_sample_sd_returns_the_same_float_as_stdev() -> None:
+    """Gates compare the SD with zero and with each other, so even one ulp off could move a verdict.
+
+    A float two-pass SD turns the exact zero of a constant rung into about 1e-17.
+    """
+    rng = random.Random(7)
+    vectors = [[rng.gauss(0.05, 0.04) for _ in range(n)] for n in (2, 3, 6, 30, 300) for _ in range(40)]
+    vectors += [[scale * rng.uniform(-1.0, 1.0) for _ in range(9)] for scale in (5e-324, 1e-170, 1e300, 1.7e308)]
+    vectors += [[0.1] * 7, [0.1] * 6 + [0.1 + 2**-55], [1e16 + 2.0, 1e16, 1e16 + 4.0], [1e300, 1e300, -1e300]]
+
+    assert [sample_sd(values) for values in vectors] == [statistics.stdev(values) for values in vectors]
+    assert sample_sd([0.1] * 7) == 0.0
 
 
 def test_paired_bootstrap_keeps_pairs_together() -> None:
