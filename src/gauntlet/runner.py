@@ -111,6 +111,15 @@ def _prepare_rung(
     return campaign.gate(study, ledger, lambda claim: _sealed_split(study, ledger, rung, claim))
 
 
+def _check_before_gate(campaign: Campaign | None, rung: Rung) -> None:
+    """Check the whole campaign record before the confirm gate decides, so damage stops a study before its verdict.
+
+    Each confirm-rung run's record checks only the record's end, so this is where an earlier edit is caught.
+    """
+    if campaign is not None and rung.role == "confirm":
+        campaign.verify()
+
+
 def _run_rung(
     study: Study,
     ledger: Ledger,
@@ -128,7 +137,7 @@ def _run_rung(
     ready = before_rung(study, ledger, rung, campaign) or _prepare_rung(study, ledger, rung, arms, campaign)
     if ready is not None:
         return ready
-    return _run_batches(study, ledger, rung, rung_index, arms, existing_runs, workers)
+    return _run_batches(study, ledger, rung, rung_index, arms, existing_runs, campaign, workers)
 
 
 def _run_batches(
@@ -138,6 +147,7 @@ def _run_batches(
     rung_index: int,
     arms: tuple[Arm, ...],
     existing_runs: dict[str, dict[str, Any]],
+    campaign: Campaign | None,
     workers: int,
 ) -> StudyResult | None:
     """Run a prepared rung's seed batches, gating after each and extending while the gate asks for more seeds."""
@@ -149,6 +159,7 @@ def _run_batches(
         outcome = run_seeds(arms, target, one, first_seed=first, workers=workers, evaluation=calls)
         if outcome is not None:
             return outcome
+        _check_before_gate(campaign, rung)
         stage = f"deciding the gate at rung {rung.label}"
         outcome = decide(ledger, stage, partial(_apply_gate, study, ledger, rung, rung_index, seeds_run=target))
         if outcome is not None:

@@ -13,10 +13,18 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, cast
 
-from gauntlet.ledger_parse import LedgerIntegrityError, _parse_chunks, _read_only, _read_records
+from gauntlet.ledger_parse import (
+    LedgerIntegrityError,
+    _ending,
+    _parse_chunks,
+    _read_only,
+    _read_records,
+    _starts_with,
+)
 
-_VERIFIED: dict[Path, tuple[bytes, tuple[dict[str, Any], ...]]] = {}
+_VERIFIED: dict[Path, tuple[tuple[bytes, ...], tuple[dict[str, Any], ...]]] = {}
 _PLAIN = {str, int, float, bool, type(None)}
+_TAIL = 4096
 
 
 def _jsonable(value: Any) -> Any:
@@ -63,6 +71,24 @@ def _verify_chain(entries: list[dict[str, Any]], start: int) -> None:
         previous_hash = expected
 
 
+def _unverified(path: Path) -> tuple[int, bytes] | None:
+    """Return where the bytes this process last verified in ``path`` end, and the file's bytes after them.
+
+    Only the last 4 KiB of the verified bytes are read again and compared, so an edit before them is not seen
+    here; the next full check by ``Ledger._reopen`` finds it. ``None`` when those 4 KiB changed, the file is
+    shorter, or this process has not verified the file, so the caller does the full check instead.
+    """
+    cached = _VERIFIED.get(path.resolve())
+    if cached is None:
+        return None
+    size = sum(map(len, cached[0]))
+    overlap = _ending(cached[0], _TAIL)
+    with path.open("rb") as handle:
+        handle.seek(size - len(overlap))
+        data = handle.read()
+    return (size, data[len(overlap) :]) if data.startswith(overlap) else None
+
+
 class Ledger:
     """An append-only hash-chained ledger."""
 
@@ -86,33 +112,42 @@ class Ledger:
         return ledger
 
     @classmethod
-    def _reopen(cls, path: str | Path, data: bytes | None = None) -> Ledger:
+    def _reopen(cls, path: str | Path, data: bytes | None = None, start: int = 0) -> Ledger:
         """Open an existing ledger like ``open``, verifying only the lines added since this process last verified it.
 
         ``data`` is the file's content when the caller already read it. When the bytes this process last verified
-        are an exact prefix of the file, only the rest is parsed and checked, continuing the hash chain. Anything
-        else, including any problem in the new lines, gets the full check ``open`` does on the same bytes and raises
-        its error. Only bytes that end with a complete line are kept, since only they split into the same lines
-        once more follow; ``_VERIFIED`` maps each resolved path to those bytes and their records. Those records
-        refuse changes and each ledger gets its own list of them, so no caller can make the cache differ from the file.
+        are an exact prefix of the file, only the rest is parsed and checked, continuing the hash chain. With
+        ``start``, ``data`` is instead the file from byte ``start`` on, as ``_unverified`` returned it, and the bytes
+        before it are taken as the verified ones without reading them. Anything else, including any problem in the
+        new lines, gets the full check ``open`` does on the whole file and raises its error. Only bytes that end
+        with a complete line are kept, since only they split into the same lines once more follow; ``_VERIFIED``
+        maps each resolved path to those bytes, as chunks so adding some never copies the rest, and their records.
+        Those records refuse changes and each ledger gets its own list of them, so no caller can make the cache
+        differ from the file.
         """
         ledger_path = Path(path)
         key = ledger_path.resolve()
         content = ledger_path.read_bytes() if data is None else data
         cached = _VERIFIED.pop(key, None)
         entries: list[dict[str, Any]] | None = None
-        if cached is not None and content.startswith(cached[0]):
+        chunks = (content,)
+        if cached is not None and (start or _starts_with(content, cached[0])):
             known, previous = cached
+            fresh = content if start else content[sum(map(len, known)) :]
             try:
-                entries = [*previous, *_parse_chunks(io.BytesIO(content[len(known) :]), lambda: None, _read_only)]
+                entries = [*previous, *_parse_chunks(io.BytesIO(fresh), lambda: None, _read_only)]
                 _verify_chain(entries, len(previous))
             except (LedgerIntegrityError, UnicodeDecodeError):
                 entries = None
+            if start:
+                chunks = (*known, content) if content else known
         if entries is None:
+            if start:
+                return cls._reopen(ledger_path)
             entries = _parse_chunks(io.BytesIO(content), lambda: content.decode("utf-8"), _read_only)
             _verify_chain(entries, 0)
-        if content.endswith(b"\n"):
-            _VERIFIED[key] = (content, tuple(entries))
+        if chunks[-1].endswith(b"\n"):
+            _VERIFIED[key] = (chunks, tuple(entries))
         return cls(ledger_path, entries)
 
     def verify(self) -> None:

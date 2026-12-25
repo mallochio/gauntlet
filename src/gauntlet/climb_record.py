@@ -61,7 +61,7 @@ class ClimbRecord:
 
         What was found is kept per file and climb only while the record still holds, at the same place, the entry
         it last read; each hash covers the one before it, so the earlier entries are then the same ones, as in
-        ``item_use._used``. Any other record is read from the start. Every read shares the payloads it hands out,
+        ``record_index.index``. Any other record is read from the start. Every read shares the payloads it hands out,
         so they refuse changes.
         """
         entries = record.entries
