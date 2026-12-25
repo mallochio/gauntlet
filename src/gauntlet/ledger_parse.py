@@ -93,3 +93,23 @@ def _parse_chunks(
                 raise LedgerIntegrityError(f"ledger line {line_number} is not an object")
             entries.append(record)
     return entries
+
+
+def _starts_with(content: bytes, chunks: tuple[bytes, ...]) -> bool:
+    """Return whether ``content`` begins with the chunks joined, without joining them."""
+    offset = 0
+    for chunk in chunks:
+        if not content.startswith(chunk, offset):
+            return False
+        offset += len(chunk)
+    return True
+
+
+def _ending(chunks: tuple[bytes, ...], size: int) -> bytes:
+    """Return the last ``size`` bytes of the chunks joined, or all of them when they are shorter."""
+    ending = b""
+    for chunk in reversed(chunks):
+        if len(ending) >= size:
+            break
+        ending = chunk[-(size - len(ending)) :] + ending
+    return ending

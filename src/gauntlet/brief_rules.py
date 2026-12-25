@@ -19,6 +19,7 @@ from gauntlet.fingerprint import canonical_json, stable_value
 from gauntlet.gate_ledger import charged_for_rung
 from gauntlet.gates import Verdict
 from gauntlet.ledger import Ledger
+from gauntlet.record_index import index
 from gauntlet.verdict import BriefHoldError, StudyResult, _record_verdict
 
 _MEANS = ("name", "treatment", "variant")
@@ -62,8 +63,7 @@ def ends_problem(study: Any, expected: Mapping[str, str]) -> str | None:
 
 def approval_of(record: Ledger) -> dict[str, Any] | None:
     """Return the campaign's approval, if a person approved a brief there."""
-    approvals = record.events("approved")
-    return approvals[0]["payload"] if approvals else None
+    return index(record).approval
 
 
 def variant_ledger(run_dir: Path) -> Ledger | None:

@@ -362,7 +362,11 @@ An incomplete last line of `campaign.jsonl`, left by a crash mid-write, is dropp
 record. A run's own `ledger.jsonl` drops an incomplete last line the same way when it next opens, with no
 note, so the run resumes from its last complete record and matches an uninterrupted run byte for byte. A
 held-out run whose record was lost is evaluated again, and the held-out split still opens once. Any other
-damage stops the run with an error, and nothing is written to the study. A run directory outside every
+damage stops the run with an error, and nothing is written to the study. The exception is damage done
+while a study runs its confirm rung: recording each of its held-out runs and its verdict checks only the
+last 4 KiB of `campaign.jsonl` that the process already checked, and the lines after them, so damage before
+those 4 KiB lets that study finish with its verdict and stops the next study, or a rerun of this one, before
+it writes anything. A run directory outside every
 campaign is unchanged: the spec hash, the ledger, and resume are as before, and no other directory is
 checked. A damaged `campaign.jsonl` stops a finished study too: rerunning it raises the same error with how
 to repair the record, and the study's stored verdict is left as it is.

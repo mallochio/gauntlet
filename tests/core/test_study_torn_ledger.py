@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 import statistics
+from dataclasses import replace
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -218,3 +219,43 @@ def test_a_record_other_than_preflight_is_on_disk_with_the_held_ones_before_appe
         ledger.append("sealed_open", {"rung": "confirm"})
         on_disk = [json.loads(line)["event"] for line in ledger.path.read_text().splitlines()]
         assert on_disk == ["preflight", "preflight", "sealed_open"]
+
+
+def _fresh(study: Study, name: str) -> Study:
+    held_out = Split("held-out", tuple(f"{name[0]}{index}" for index in range(120)))
+    return replace(study, name=name, splits=Splits(dev=study.splits.dev, held_out=held_out))
+
+
+@pytest.mark.parametrize("where", ["early", "near_end"])
+def test_an_edit_during_the_confirm_rung_is_caught_by_the_next_full_check(tmp_path: Path, where: str) -> None:
+    """A confirm-rung run's record checks only the record's last 4 KiB, so it catches an edit there at once.
+
+    An edit before them is caught at the latest by the next study, which checks the whole record.
+    """
+    record_file = tmp_path / "campaign.jsonl"
+    held_out_calls: list[int] = []
+    sizes: list[int] = []
+
+    def editing(candidate: float, context: RunContext) -> dict[str, float]:
+        if context.split.name == "held-out":
+            held_out_calls.append(1)
+            if len(held_out_calls) == 3:
+                text = record_file.read_text()
+                sizes.append(len(text))
+                if where == "early":
+                    record_file.write_text(text.replace('"name":"mistakes"', '"name":"mistaken"', 1))
+                else:
+                    near_end = json.loads(text.splitlines()[-2])["hash"]
+                    record_file.write_text(text.replace(f'"hash":"{near_end}"', f'"hash":"{near_end[::-1]}"'))
+        return _honest(candidate, context)
+
+    run_study(_study(_honest), campaign=tmp_path)
+    after = _fresh(_study(_honest), "w3")
+    with pytest.raises(LedgerIntegrityError, match=r"campaign\.jsonl.*restore"):
+        run_study(_fresh(_study(editing), "v2"), campaign=tmp_path)
+        run_study(after, campaign=tmp_path)
+    assert sizes[0] > 8192
+    if where == "near_end":
+        assert len(held_out_calls) == 3
+    after_ledger = tmp_path / after.spec_hash()[:12] / "ledger.jsonl"
+    assert not after_ledger.exists() or after_ledger.read_text(encoding="utf-8") == ""

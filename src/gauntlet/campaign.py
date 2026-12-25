@@ -20,8 +20,9 @@ from typing import Any
 
 from gauntlet.gates import Verdict
 from gauntlet.item_use import DEVELOPMENT, EXPLORED, HELD_OUT, note_items, note_split, notes, reuse_problem
-from gauntlet.ledger import Ledger, LedgerIntegrityError
+from gauntlet.ledger import Ledger, LedgerIntegrityError, _unverified
 from gauntlet.preflight.core import held_out_content_digest, item_hashes
+from gauntlet.record_index import index
 from gauntlet.spec import Split, Study
 from gauntlet.verdict import SpecChangedError, StudyResult, _record_verdict
 
@@ -37,19 +38,22 @@ def _lock(handle: Any) -> None:
         fcntl.flock(handle, fcntl.LOCK_EX)
 
 
-def _verified(path: Path) -> Ledger:
+def _verified(path: Path, *, tail: bool = False) -> Ledger:
     """Open the campaign record, first dropping an incomplete last line that a crash cut short.
 
-    A record that fails its check raises before any study is written, with how to repair it.
+    A record that fails its check raises before any study is written, with how to repair it. With ``tail``, only
+    the last 4 KiB this process verified and the lines after them are read; an edit before those 4 KiB is found
+    by the next full check, which every lock but a confirm-rung run's or verdict's record makes.
     """
-    data = path.read_bytes()
+    unverified = _unverified(path) if tail else None
+    start, data = unverified if unverified is not None else (0, path.read_bytes())
     complete = data[: data.rfind(b"\n") + 1]
     torn = len(data) - len(complete)
     if torn:
         with path.open("r+b") as handle:
-            handle.truncate(len(complete))
+            handle.truncate(start + len(complete))
     try:
-        record = Ledger._reopen(path, complete)
+        record = Ledger._reopen(path, complete, start)
     except (LedgerIntegrityError, UnicodeDecodeError) as exc:
         raise LedgerIntegrityError(
             f"{path} fails its check ({exc}), so nothing was run or written to the study. To repair it, restore "
@@ -97,15 +101,18 @@ class Campaign:
         raise TypeError("run_study() takes a run directory or campaign=, exactly one of them")
 
     @contextmanager
-    def _record(self) -> Iterator[Ledger]:
-        """Yield the verified campaign record, locked against other studies; reentrant for the holder."""
+    def _record(self, *, tail: bool = False) -> Iterator[Ledger]:
+        """Yield the verified campaign record, locked against other studies; reentrant for the holder.
+
+        ``tail`` checks only the end of the record, as ``_verified`` explains.
+        """
         if self._open is not None:
             yield self._open
             return
         self.root.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as handle:
             _lock(handle)
-            self._open = _verified(self.path)
+            self._open = _verified(self.path, tail=tail)
             try:
                 yield self._open
             finally:
@@ -150,9 +157,13 @@ class Campaign:
             _record_openings(record, run, study.splits.held_out, ledger)
 
     def _note_write(self, run: str, study: Study, record: dict[str, Any]) -> None:
-        """Record the hash of a confirm-rung run or a verdict as the study's ledger writes it."""
+        """Record the hash of a confirm-rung run or a verdict as the study's ledger writes it.
+
+        This is the one lock that checks only the record's end: it runs for every confirm-rung run, and the gate
+        before them and every later admission make the full check.
+        """
         if _recorded(study, record):
-            with self._record() as campaign:
+            with self._record(tail=True) as campaign:
                 campaign.append("record", {"run": run, "event": record["event"], "head": record["hash"]})
 
     def gate(
@@ -163,7 +174,7 @@ class Campaign:
             run = ledger.path.parent.resolve().relative_to(self.root.resolve()).as_posix()
             held_out = study.splits.held_out
             ledger.on_write = lambda written: self._note_write(run, study, written)
-            if not any(entry["payload"].get("run") == run for entry in record.events("study")):
+            if run not in index(record).studies:
                 record.append("study", {"run": run, "name": study.name, "spec_hash": study.spec_hash()})
             problem = _problem(record, run, held_out, ledger)
             if problem is not None:
@@ -177,7 +188,7 @@ class Campaign:
 
             def claim() -> None:
                 """Record the claim on these held-out items, once, just before the split opens."""
-                if not any(entry["payload"]["run"] == run for entry in record.events("opening_started")):
+                if run not in index(record).started_runs:
                     record.append("opening_started", {"run": run, "held_out": held_out_content_digest(held_out)})
                 note_split(record, run, HELD_OUT, held_out)
 
@@ -189,19 +200,18 @@ class Campaign:
 def _problem(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> str | None:
     """Return why the campaign refuses this run directory, or ``None``."""
     held = {entry["hash"] for entry in ledger.entries}
-    for entry in record.events("opening"):
-        opening = entry["payload"]
-        if opening["run"] == run and opening["head"] not in held:
+    found = index(record)
+    for head in found.openings.get(run, ()):
+        if head not in held:
             return (
-                f"the ledger no longer holds the held-out opening the campaign recorded ({opening['head'][:12]}); "
+                f"the ledger no longer holds the held-out opening the campaign recorded ({head[:12]}); "
                 "it was cut back, deleted, or replaced"
             )
-    for entry in record.events("record"):
-        written = entry["payload"]
-        if written["run"] == run and written["head"] not in held:
-            kind = "verdict" if written["event"] == "verdict" else "held-out run"
+    for event, head in found.records.get(run, ()):
+        if head not in held:
+            kind = "verdict" if event == "verdict" else "held-out run"
             return (
-                f"the ledger no longer holds a {kind} the campaign recorded ({written['head'][:12]}); "
+                f"the ledger no longer holds a {kind} the campaign recorded ({head[:12]}); "
                 "it was cut back, deleted, or replaced"
             )
     return reuse_problem(record, run, held_out, opened=ledger.sealed_open_count() > 0)
@@ -215,7 +225,7 @@ def _recorded(study: Study, entry: dict[str, Any]) -> bool:
 
 def _record_writes(record: Ledger, run: str, study: Study, ledger: Ledger) -> None:
     """Record each confirm-rung run and verdict the ledger holds that the campaign has not recorded yet."""
-    known = {entry["payload"]["head"] for entry in record.events("record") if entry["payload"]["run"] == run}
+    known = {head for _, head in index(record).records.get(run, ())}
     for entry in ledger.entries:
         if _recorded(study, entry) and entry["hash"] not in known:
             record.append("record", {"run": run, "event": entry["event"], "head": entry["hash"]})
@@ -223,10 +233,9 @@ def _record_writes(record: Ledger, run: str, study: Study, ledger: Ledger) -> No
 
 def _record_openings(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> None:
     """Record each held-out opening in the ledger, and its items, that the campaign has not recorded yet."""
-    known = {entry["payload"]["head"] for entry in record.events("opening")}
     openings = ledger.events("sealed_open")
     for entry in openings:
-        if entry["hash"] not in known:
+        if entry["hash"] not in index(record).opening_heads:
             digest = held_out_content_digest(held_out)
             record.append("opening", {"run": run, "held_out": digest, "head": entry["hash"]})
     if openings:
