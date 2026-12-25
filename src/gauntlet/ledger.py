@@ -6,7 +6,8 @@ import hashlib
 import io
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
 from enum import Enum
 from pathlib import Path
@@ -70,6 +71,7 @@ class Ledger:
         self.path = path
         self.entries = entries
         self.on_write: Callable[[dict[str, Any]], None] | None = None
+        self._held: list[tuple[dict[str, Any], str]] | None = None
 
     @classmethod
     def open(cls, path: str | Path) -> Ledger:
@@ -137,20 +139,60 @@ class Ledger:
         split = len(_canonical_json({"event": event})) - 1
         return record, f'{body[:split]},"hash":"{record["hash"]}"{body[split:]}\n'
 
+    @contextmanager
+    def preflight_batch(self) -> Iterator[None]:
+        """Hold preflight records and write them with one fsync when the block ends or before any other record.
+
+        A held record is in ``entries``, so the chain continues, but ``on_write`` sees it only once it is on disk.
+        Losing held records only means their checks run again on resume, since nothing after them was written.
+        """
+        self._held = []
+        try:
+            yield
+        finally:
+            try:
+                self._flush()
+            finally:
+                self._held = None
+
     def write(self, record: dict[str, Any], line: str) -> dict[str, Any]:
         """Write a record that ``prepare`` built as the next one; a failed write leaves the file as it was."""
+        if self._held is not None and record["event"] == "preflight":
+            self._held.append((record, line))
+            self.entries.append(record)
+            return record
+        self._flush()
+        self._kept(line)
+        self.entries.append(record)
+        if self.on_write is not None:
+            self.on_write(record)
+        return record
+
+    def _flush(self) -> None:
+        """Write the held preflight records with one fsync; if that fails, drop them from ``entries`` too."""
+        held = self._held
+        if not held:
+            return
+        self._held = []
         try:
-            self._store(line)
+            self._kept("".join(line for _, line in held))
+        except OSError:
+            del self.entries[-len(held) :]
+            raise
+        for record, _ in held:
+            if self.on_write is not None:
+                self.on_write(record)
+
+    def _kept(self, data: str) -> None:
+        """Store lines, explaining that a failed write kept nothing and rerunning resumes."""
+        try:
+            self._store(data)
         except OSError as exc:
             message = (
                 f"the ledger {self.path} could not be written ({exc}), so this record was not kept; "
                 "rerunning the same command resumes the study"
             )
             raise (OSError(exc.errno, message) if exc.errno else OSError(message)) from exc
-        self.entries.append(record)
-        if self.on_write is not None:
-            self.on_write(record)
-        return record
 
     def _store(self, line: str) -> None:
         """Write one line to disk and fsync it, cutting the file back to where it was if any step fails."""

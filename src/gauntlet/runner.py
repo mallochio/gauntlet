@@ -97,10 +97,11 @@ def _prepare_rung(
     study: Study, ledger: Ledger, rung: Rung, arms: tuple[Arm, ...], campaign: Campaign | None
 ) -> StudyResult | None:
     """Run preflights, budget and power stops, and the sealed split for one rung."""
-    for arm in arms:
-        preflight = _run_preflight(study, ledger, rung, arm)
-        if preflight is not None:
-            return preflight
+    with ledger.preflight_batch():
+        for arm in arms:
+            preflight = _run_preflight(study, ledger, rung, arm)
+            if preflight is not None:
+                return preflight
     stage = f"checking the budget and power before rung {rung.label}"
     stopped = decide(ledger, stage, lambda: _budget_stop(study, ledger, rung) or _power_stop(study, ledger, rung))
     if stopped is not None:
