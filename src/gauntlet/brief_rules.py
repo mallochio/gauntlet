@@ -83,16 +83,20 @@ class _Summary(NamedTuple):
 def _summary(root: str, run: str) -> _Summary | None:
     """Return another variant's charges, reserved balance, and rungs with a gate decision, or ``None`` with no ledger.
 
-    Every call reads the whole file. Bytes equal to the ones this process last checked and summarized give the same
-    numbers, so those are reused; any other bytes are checked first by ``Ledger._reopen``, which raises on damage.
-    ``root`` is the campaign directory and ``run`` the variant's run directory in it, as plain strings: building and
-    hashing a ``Path`` for every variant on every rung took most of this check's time.
+    Every call reads the whole file and summarizes its complete lines. An unfinished last line, from a crash or from
+    another process still writing it, is left out and left alone: that variant drops or ends it when it resumes, and
+    a gate it would record is already covered by the variant's reservation. Bytes equal to the ones this process last
+    checked and summarized give the same numbers, so those are reused; any other bytes are checked first by
+    ``Ledger._reopen``, which raises on damage. ``root`` is the campaign directory and ``run`` the variant's run
+    directory in it, as plain strings: building and hashing a ``Path`` for every variant on every rung took most of
+    this check's time.
     """
     path = os.path.join(root, run, "ledger.jsonl")
     if not os.path.isfile(path):
         return None
     with open(path, "rb") as handle:
         data = handle.read()
+    data = data[: data.rfind(b"\n") + 1]
     cached = _SUMMARIES.get(path)
     if cached is not None and cached[0] == data:
         return cached[1]
