@@ -226,12 +226,14 @@ def _fresh(study: Study, name: str) -> Study:
     return replace(study, name=name, splits=Splits(dev=study.splits.dev, held_out=held_out))
 
 
-@pytest.mark.parametrize("where", ["early", "near_end"])
-def test_an_edit_during_the_confirm_rung_is_caught_by_the_next_full_check(tmp_path: Path, where: str) -> None:
+@pytest.mark.parametrize(("where", "workers"), [("early", 1), ("near_end", 1), ("early", 4)])
+def test_an_edit_during_the_confirm_rung_is_caught_before_the_verdict(tmp_path: Path, where: str, workers: int) -> None:
     """A confirm-rung run's record checks only the record's last 4 KiB, so it catches an edit there at once.
 
-    An edit before them is caught at the latest by the next study, which checks the whole record.
+    An edit before them is caught by the full check before the confirm gate, so the study records no verdict,
+    also when worker threads make the evaluator calls; the edit takes the campaign's lock, as a writer would.
     """
+    fcntl = pytest.importorskip("fcntl")
     record_file = tmp_path / "campaign.jsonl"
     held_out_calls: list[int] = []
     sizes: list[int] = []
@@ -240,6 +242,7 @@ def test_an_edit_during_the_confirm_rung_is_caught_by_the_next_full_check(tmp_pa
         if context.split.name == "held-out":
             held_out_calls.append(1)
             if len(held_out_calls) == 3:
+                fcntl.flock(lock := record_file.open("a"), fcntl.LOCK_EX)
                 text = record_file.read_text()
                 sizes.append(len(text))
                 if where == "early":
@@ -247,15 +250,14 @@ def test_an_edit_during_the_confirm_rung_is_caught_by_the_next_full_check(tmp_pa
                 else:
                     near_end = json.loads(text.splitlines()[-2])["hash"]
                     record_file.write_text(text.replace(f'"hash":"{near_end}"', f'"hash":"{near_end[::-1]}"'))
+                lock.close()
         return _honest(candidate, context)
 
     run_study(_study(_honest), campaign=tmp_path)
-    after = _fresh(_study(_honest), "w3")
+    during = _fresh(_study(editing), "v2")
     with pytest.raises(LedgerIntegrityError, match=r"campaign\.jsonl.*restore"):
-        run_study(_fresh(_study(editing), "v2"), campaign=tmp_path)
-        run_study(after, campaign=tmp_path)
+        run_study(during, campaign=tmp_path, workers=workers)
     assert sizes[0] > 8192
     if where == "near_end":
         assert len(held_out_calls) == 3
-    after_ledger = tmp_path / after.spec_hash()[:12] / "ledger.jsonl"
-    assert not after_ledger.exists() or after_ledger.read_text(encoding="utf-8") == ""
+    assert not Ledger.open(tmp_path / during.spec_hash()[:12] / "ledger.jsonl").has("verdict")

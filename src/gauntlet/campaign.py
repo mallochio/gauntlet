@@ -43,7 +43,7 @@ def _verified(path: Path, *, tail: bool = False) -> Ledger:
 
     A record that fails its check raises before any study is written, with how to repair it. With ``tail``, only
     the last 4 KiB this process verified and the lines after them are read; an edit before those 4 KiB is found
-    by the next full check, which every lock but a confirm-rung run's or verdict's record makes.
+    by the full check the runner makes before each gate decision on the confirm rung, so before the verdict.
     """
     unverified = _unverified(path) if tail else None
     start, data = unverified if unverified is not None else (0, path.read_bytes())
@@ -159,8 +159,8 @@ class Campaign:
     def _note_write(self, run: str, study: Study, record: dict[str, Any]) -> None:
         """Record the hash of a confirm-rung run or a verdict as the study's ledger writes it.
 
-        This is the one lock that checks only the record's end: it runs for every confirm-rung run, and the gate
-        before them and every later admission make the full check.
+        This is the one lock that checks only the record's end: it runs for every confirm-rung run. The gate before
+        those runs and the runner's check before each confirm gate decision, so before the verdict, check it all.
         """
         if _recorded(study, record):
             with self._record(tail=True) as campaign:
