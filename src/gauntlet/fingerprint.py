@@ -8,9 +8,16 @@ from dataclasses import asdict, is_dataclass
 from enum import Enum
 from typing import Any, cast
 
+SCALAR_TYPES = frozenset({str, int, float, bool, type(None)})
+_ENCODER = json.JSONEncoder(sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+
 
 def stable_value(value: Any) -> Any:
     """Recursively convert a value into a stable JSON-ready form."""
+    if type(value) in SCALAR_TYPES:
+        return value
+    if type(value) in (list, tuple) and all(type(item) in SCALAR_TYPES for item in value):
+        return list(value)
     if is_dataclass(value):
         return stable_value(asdict(cast(Any, value)))
     if isinstance(value, Enum):
@@ -26,9 +33,14 @@ def stable_value(value: Any) -> Any:
     return repr(value)
 
 
+def immutable(value: Any) -> bool:
+    """Return whether a value is an exact str, int, float, bool, or None, or a tuple of only such values."""
+    return type(value) in SCALAR_TYPES or (type(value) is tuple and all(immutable(part) for part in value))
+
+
 def canonical_json(value: Any) -> str:
     """Serialize a value to canonical JSON for hashing."""
-    return json.dumps(stable_value(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    return _ENCODER.encode(stable_value(value))
 
 
 def callable_fingerprint(value: Any) -> dict[str, Any]:

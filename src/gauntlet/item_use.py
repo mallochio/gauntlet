@@ -16,10 +16,29 @@ DEVELOPMENT = "ran on as development data"
 HELD_OUT = "opened as held-out data"
 EXPLORED = "explored"
 
+_USED: dict[str, tuple[int, str, set[str]]] = {}
+
+
+def _used(record: Ledger) -> set[str]:
+    """Return every item hash the record's ``items`` entries hold, reading only entries added since the last call.
+
+    The set for a file is kept only while the record still holds, at the same place, the entry it last read; each
+    hash covers the one before it, so the earlier entries are then the same ones. Any other record starts again.
+    """
+    entries = record.entries
+    count, head, used = _USED.get(str(record.path), (0, "", set()))
+    if count > len(entries) or (count and entries[count - 1]["hash"] != head):
+        count, used = 0, set()
+    for entry in entries[count:]:
+        if entry.get("event") == "items":
+            used.update(entry["payload"]["items"])
+    _USED[str(record.path)] = (len(entries), entries[-1]["hash"] if entries else "", used)
+    return used
+
 
 def note_items(record: Ledger, by: str, use: str, hashes: list[str] | None) -> None:
     """Record the items ``by`` used that no earlier entry holds; a referee too old to name its items gives None."""
-    known = {item for entry in record.events("items") for item in entry["payload"]["items"]}
+    known = _used(record)
     fresh = [item for item in hashes or [] if item not in known]
     if fresh:
         record.append("items", {"by": by, "use": use, "items": fresh})
@@ -46,6 +65,8 @@ def reuse_problem(record: Ledger, by: str, held_out: Any, *, opened: bool) -> st
     if opened:
         return None
     hashes = set(item_hashes(held_out) or ())
+    if hashes.isdisjoint(_used(record)):
+        return None
     for entry in record.events("items"):
         used = entry["payload"]
         shared = len(hashes.intersection(used["items"]))
