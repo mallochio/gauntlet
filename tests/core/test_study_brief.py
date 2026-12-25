@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import random
 import re
 import socket
@@ -20,6 +21,7 @@ from gauntlet import (
     Arm,
     Brief,
     BriefHoldError,
+    Campaign,
     Claim,
     Referee,
     RefereeError,
@@ -31,7 +33,7 @@ from gauntlet import (
     run_study,
     serve_referee,
 )
-from gauntlet.ledger import Ledger
+from gauntlet.ledger import Ledger, LedgerIntegrityError
 
 DEV = tuple(f"d{index}" for index in range(120))
 HELD_OUT = tuple(f"h{index}" for index in range(120))
@@ -139,6 +141,26 @@ def test_the_budget_covers_every_variant_in_the_campaign(tmp_path: Path, monkeyp
     result = run_study(huge)
     assert result.verdict is Verdict.UNAFFORDABLE
     assert "over its budget 9" in result.reason
+
+
+def test_an_edit_to_another_variants_ledger_stops_the_next_rung(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    brief = _approved(tmp_path, monkeypatch, budget=100.0)
+    big, huge, third = (
+        brief.variant(Arm(name, {"lift": lift, "steps": 5}), reason="more lift", kill_if="no gain")
+        for name, lift in (("big", 0.2), ("huge", 0.3), ("third", 0.25))
+    )
+    for study in (big, huge):
+        with pytest.raises(BriefHoldError, match="promoted"):
+            run_study(study)
+    record = Ledger.open(Campaign(tmp_path).path)
+    run = next(entry["payload"]["run"] for entry in record.events("variant") if entry["payload"]["name"] == "big")
+    path = tmp_path / run / "ledger.jsonl"
+    data, stat = path.read_bytes(), path.stat()
+    assert data.count(b'"cost":1.0,') == 1
+    path.write_bytes(data.replace(b'"cost":1.0,', b'"cost":0.0,'))
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    with pytest.raises(LedgerIntegrityError, match="does not match its hash"):
+        run_study(third)
 
 
 def _controls(brief: Brief) -> list[Study]:

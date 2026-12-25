@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, cast
 
 _VERIFIED: dict[Path, tuple[bytes, tuple[dict[str, Any], ...]]] = {}
+_PLAIN = {str, int, float, bool, type(None)}
 
 
 class LedgerIntegrityError(RuntimeError):
@@ -41,7 +42,11 @@ class _Values(list):
 
 
 def _jsonable(value: Any) -> Any:
-    """Convert dataclasses, enums, and containers into JSON-safe values."""
+    """Convert dataclasses, enums, and containers into JSON-safe values; copy a str-keyed dict of plain values whole."""
+    if type(value) is dict and set(map(type, value)) <= {str}:
+        if set(map(type, value.values())) <= _PLAIN:
+            return dict(sorted(value.items()))
+        return {key: _jsonable(value[key]) for key in sorted(value)}
     if is_dataclass(value):
         return _jsonable(asdict(cast(Any, value)))
     if isinstance(value, Enum):
@@ -202,7 +207,7 @@ class Ledger:
         return self.write(*self.prepare(event, payload))
 
     def prepare(self, event: str, payload: dict[str, Any] | None = None) -> tuple[dict[str, Any], str]:
-        """Return the next record and the exact line that writes it, without writing anything."""
+        """Return the next record and its line: the hashed body with ``"hash"`` inserted after ``"event"``, by key order."""
         if not event:
             raise ValueError("ledger event must not be empty")
         previous_hash = self.entries[-1]["hash"] if self.entries else ""
@@ -212,8 +217,10 @@ class Ledger:
             "payload": _jsonable({} if payload is None else payload),
             "prev_hash": previous_hash,
         }
-        record["hash"] = _record_hash(record)
-        return record, _canonical_json(record) + "\n"
+        body = _canonical_json(record)
+        record["hash"] = hashlib.sha256(body.encode()).hexdigest()
+        split = len(_canonical_json({"event": event})) - 1
+        return record, f'{body[:split]},"hash":"{record["hash"]}"{body[split:]}\n'
 
     def write(self, record: dict[str, Any], line: str) -> dict[str, Any]:
         """Write a record that ``prepare`` built as the next one; a failed write leaves the file as it was."""
