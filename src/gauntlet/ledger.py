@@ -6,39 +6,17 @@ import hashlib
 import io
 import json
 import os
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any, cast
 
+from gauntlet.ledger_parse import LedgerIntegrityError, _parse_chunks, _read_only, _read_records
+
 _VERIFIED: dict[Path, tuple[bytes, tuple[dict[str, Any], ...]]] = {}
 _PLAIN = {str, int, float, bool, type(None)}
-
-
-class LedgerIntegrityError(RuntimeError):
-    """Raised when a ledger line or hash chain does not verify."""
-
-
-def _refuse(*args: object, **kwargs: object) -> Any:
-    """Refuse a change to a record that ``Ledger._reopen`` shares with its verified cache."""
-    del args, kwargs
-    raise TypeError("this ledger record is read-only, as read from its verified file; copy it to change it")
-
-
-class _Record(dict):
-    """A record parsed by ``Ledger._reopen``: a dict that refuses changes, so it always matches its verified line."""
-
-    __slots__ = ()
-    __setitem__ = __delitem__ = __ior__ = clear = pop = popitem = setdefault = update = _refuse
-
-
-class _Values(list):
-    """A list inside such a record, which refuses changes for the same reason."""
-
-    __slots__ = ()
-    __setitem__ = __delitem__ = __iadd__ = __imul__ = _refuse
-    append = clear = extend = insert = pop = remove = reverse = sort = _refuse
 
 
 def _jsonable(value: Any) -> Any:
@@ -71,68 +49,6 @@ def _record_hash(record: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical_json(body).encode()).hexdigest()
 
 
-def _raise_decode_error(path: Path) -> None:
-    """Raise the UTF-8 error that decoding the whole file gives, if any, so it wins over a bad line as before."""
-    path.read_text(encoding="utf-8")
-
-
-def _read_records(path: Path) -> list[dict[str, Any]]:
-    """Parse a ledger file one line at a time, without holding the whole text and all its lines at once."""
-    with path.open("rb") as handle:
-        return _parse_chunks(handle, lambda: _raise_decode_error(path))
-
-
-def _read_only_values(values: list[Any]) -> _Values:
-    """Return a list and any lists nested in it as lists that refuse changes."""
-    if list in map(type, values):
-        return _Values(_read_only_values(value) if type(value) is list else value for value in values)
-    return _Values(values)
-
-
-def _read_only(parsed: dict[str, Any]) -> _Record:
-    """Return a parsed JSON object as one that refuses changes; its nested objects were already built this way."""
-    if list in map(type, parsed.values()):
-        return _Record(
-            (key, _read_only_values(value) if type(value) is list else value) for key, value in parsed.items()
-        )
-    return _Record(parsed)
-
-
-def _parse_chunks(
-    chunks: Iterable[bytes], decode_all: Callable[[], object], build: Callable[[Any], Any] | None = None
-) -> list[dict[str, Any]]:
-    """Parse b"\\n"-ended chunks of a ledger into records; ``decode_all`` decodes the whole content.
-
-    ``build``, when given, turns each parsed JSON object into the one kept.
-
-    Splitting each b"\\n"-ended chunk with ``str.splitlines`` gives the same lines and line numbers as splitting the
-    whole decoded text, and a UTF-8 error anywhere in the content still wins over a bad line, with the same message,
-    because ``decode_all`` runs before any line error is raised.
-    """
-    entries: list[dict[str, Any]] = []
-    line_number = 0
-    for chunk in chunks:
-        try:
-            text = chunk.decode("utf-8")
-        except UnicodeDecodeError:
-            decode_all()
-            raise
-        for line in text.splitlines():
-            line_number += 1
-            if not line.strip():
-                continue
-            try:
-                record = json.loads(line, object_hook=build)
-            except json.JSONDecodeError as exc:
-                decode_all()
-                raise LedgerIntegrityError(f"ledger line {line_number} is not valid JSON") from exc
-            if not isinstance(record, dict):
-                decode_all()
-                raise LedgerIntegrityError(f"ledger line {line_number} is not an object")
-            entries.append(record)
-    return entries
-
-
 def _verify_chain(entries: list[dict[str, Any]], start: int) -> None:
     """Raise when the sequence or hash chain breaks at or after ``entries[start]``; earlier records verified."""
     previous_hash = entries[start - 1]["hash"] if start else ""
@@ -155,6 +71,7 @@ class Ledger:
         self.path = path
         self.entries = entries
         self.on_write: Callable[[dict[str, Any]], None] | None = None
+        self._held: list[tuple[dict[str, Any], str]] | None = None
 
     @classmethod
     def open(cls, path: str | Path) -> Ledger:
@@ -222,20 +139,60 @@ class Ledger:
         split = len(_canonical_json({"event": event})) - 1
         return record, f'{body[:split]},"hash":"{record["hash"]}"{body[split:]}\n'
 
+    @contextmanager
+    def preflight_batch(self) -> Iterator[None]:
+        """Hold preflight records and write them with one fsync when the block ends or before any other record.
+
+        A held record is in ``entries``, so the chain continues, but ``on_write`` sees it only once it is on disk.
+        Losing held records only means their checks run again on resume, since nothing after them was written.
+        """
+        self._held = []
+        try:
+            yield
+        finally:
+            try:
+                self._flush()
+            finally:
+                self._held = None
+
     def write(self, record: dict[str, Any], line: str) -> dict[str, Any]:
         """Write a record that ``prepare`` built as the next one; a failed write leaves the file as it was."""
+        if self._held is not None and record["event"] == "preflight":
+            self._held.append((record, line))
+            self.entries.append(record)
+            return record
+        self._flush()
+        self._kept(line)
+        self.entries.append(record)
+        if self.on_write is not None:
+            self.on_write(record)
+        return record
+
+    def _flush(self) -> None:
+        """Write the held preflight records with one fsync; if that fails, drop them from ``entries`` too."""
+        held = self._held
+        if not held:
+            return
+        self._held = []
         try:
-            self._store(line)
+            self._kept("".join(line for _, line in held))
+        except OSError:
+            del self.entries[-len(held) :]
+            raise
+        for record, _ in held:
+            if self.on_write is not None:
+                self.on_write(record)
+
+    def _kept(self, data: str) -> None:
+        """Store lines, explaining that a failed write kept nothing and rerunning resumes."""
+        try:
+            self._store(data)
         except OSError as exc:
             message = (
                 f"the ledger {self.path} could not be written ({exc}), so this record was not kept; "
                 "rerunning the same command resumes the study"
             )
             raise (OSError(exc.errno, message) if exc.errno else OSError(message)) from exc
-        self.entries.append(record)
-        if self.on_write is not None:
-            self.on_write(record)
-        return record
 
     def _store(self, line: str) -> None:
         """Write one line to disk and fsync it, cutting the file back to where it was if any step fails."""

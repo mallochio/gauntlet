@@ -217,15 +217,16 @@ def test_an_unwritable_info_value_is_stored_as_text_up_to_a_cap(tmp_path: Path) 
 
 
 def _fail_write(patch: pytest.MonkeyPatch, at: int) -> None:
-    """Make write ``at`` (counting from 0) to a study ledger fail after its bytes reach the file."""
+    """Make the write holding record ``at`` (counting from 0) of a study ledger fail after its bytes reach the file."""
     store, fsync, writes = Ledger._store, os.fsync, []
 
     def broken_fsync(fd: int) -> None:
         raise OSError(5, "injected disk error")
 
     def failing_store(self: Ledger, line: str) -> None:
-        writes.extend([line] if self.path.name == "ledger.jsonl" else [])
-        if self.path.name != "ledger.jsonl" or len(writes) != at + 1:
+        before = len(writes)
+        writes.extend(line.splitlines() if self.path.name == "ledger.jsonl" else [])
+        if not before <= at < len(writes):
             return store(self, line)
         patch.setattr(os, "fsync", broken_fsync)
         try:

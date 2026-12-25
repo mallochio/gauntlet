@@ -2,15 +2,29 @@
 
 from __future__ import annotations
 
+import json
 import random
 import statistics
 from enum import Enum
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 
-from gauntlet import Arm, Claim, Ledger, LedgerIntegrityError, RunContext, Split, Splits, Study, Verdict, run_study
+from gauntlet import (
+    Arm,
+    Campaign,
+    Claim,
+    Ledger,
+    LedgerIntegrityError,
+    RunContext,
+    Split,
+    Splits,
+    Study,
+    Verdict,
+    run_study,
+)
 
 DEV = tuple(f"d{index}" for index in range(120))
 HELD_OUT = tuple(f"h{index}" for index in range(120))
@@ -82,6 +96,8 @@ def _killed_mid_write(match: str, nth: int, cut: str):
         ('"split":"held-out"', 5, "partial", 4),
         ('"split":"held-out"', 5, "unterminated", 5),
         ('"event":"sealed_open"', 1, "partial", 0),
+        ('"event":"preflight"', 2, "partial", 0),
+        ('"event":"preflight"', 3, "unterminated", 0),
     ],
 )
 @pytest.mark.parametrize("campaign", [False, True])
@@ -165,3 +181,40 @@ def test_changing_what_a_cached_reopen_returned_cannot_change_the_next_reopen(tm
     writer.append("run", {"note": "next"})
     assert Ledger._reopen(ledger_file).entries == Ledger.open(ledger_file).entries
     assert len(Ledger._reopen(ledger_file).entries) == 2
+
+
+def test_a_rung_writes_its_preflight_records_together_and_the_campaign_hears_only_of_records_on_disk(
+    tmp_path: Path,
+) -> None:
+    """Each rung's preflight records share one write; any other record is written alone, after them."""
+    store, note, stores, unheld = Ledger._store, Campaign._note_write, [], []
+
+    def recording_store(self: Ledger, line: str) -> None:
+        stores.extend([[json.loads(text) for text in line.splitlines()]] if self.path.name == "ledger.jsonl" else [])
+        store(self, line)
+
+    def checking_note(self: Campaign, run: str, study: Study, record: dict[str, Any]) -> None:
+        on_disk = (self.root / run / "ledger.jsonl").read_text().splitlines()
+        unheld.extend([] if on_disk and json.loads(on_disk[-1])["seq"] >= record["seq"] else [record["seq"]])
+        note(self, run, study, record)
+
+    with patch.object(Ledger, "_store", recording_store), patch.object(Campaign, "_note_write", checking_note):
+        result = run_study(_study(_honest), campaign=tmp_path)
+
+    batches = [{(r["event"], r["payload"].get("rung")) for r in records} for records in stores if len(records) > 1]
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert batches == [{("preflight", "screen")}, {("preflight", "scale")}, {("preflight", "confirm")}]
+    assert sum(map(len, stores)) == len(Ledger.open(result.ledger_path).entries)
+    assert unheld == []
+
+
+def test_a_record_other_than_preflight_is_on_disk_with_the_held_ones_before_append_returns(tmp_path: Path) -> None:
+    """A held-out opening must be durable before the data is read, even inside a preflight batch."""
+    ledger = Ledger.open(tmp_path / "ledger.jsonl")
+    with ledger.preflight_batch():
+        ledger.append("preflight", {"key": "a"})
+        ledger.append("preflight", {"key": "b"})
+        assert ledger.path.read_bytes() == b""
+        ledger.append("sealed_open", {"rung": "confirm"})
+        on_disk = [json.loads(line)["event"] for line in ledger.path.read_text().splitlines()]
+        assert on_disk == ["preflight", "preflight", "sealed_open"]
