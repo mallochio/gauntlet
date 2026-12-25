@@ -313,6 +313,31 @@ The ledger is append-only and hash-chained. Every `(arm, rung, seed)` run is rec
 `excluded`, or `crashed`. Resume skips counted and excluded runs and refuses a ledger with a crash.
 The run directory is the unit of resume. Use a new directory for a new registration.
 
+### Parallel evaluator calls: `workers=`
+
+By default `run_study` calls the evaluator once at a time. `run_study(study, run_dir, workers=8)`, which
+also works with `campaign=` and for a brief's variant, calls it for up to 8 runs of one seed batch at once,
+in threads of the same process. Use it when the evaluator waits on something else, such as a model API or
+a training job on another machine. Threads share one Python interpreter, so CPU-bound Python code in the
+evaluator gains nothing.
+
+- **The evaluator must be thread-safe.** Several calls run at the same time, so they must not share
+  mutable state without a lock: a global counter, a shared model or client that is not thread-safe, a
+  random generator shared across runs, or one output file. Seed from `context.seed` inside each call.
+- **The ledger is the same.** Each run's record is written in the same order with the same bytes as with
+  one worker, and the verdict is the same. `workers` is not part of the spec hash, so a study can be
+  resumed with a different `workers`.
+- **A crash ends the study as it would serially.** The record and `INADMISSIBLE` verdict are those of the
+  first run, in serial order, that crashed. Calls already running finish and are not recorded, and calls
+  not yet started are cancelled. At most `2 * workers` runs are started ahead of the last recorded one, so
+  a crash or an interrupt wastes at most that many calls, and rerunning makes them again. At the confirm
+  rung those are held-out calls, where one worker loses at most one, but they cost compute, not a second
+  look: `sealed_open` still records one opening. After Ctrl-C, the process stops once the calls already
+  running return.
+- **Held-out rules do not change.** Only runs within one seed batch overlap. The confirm rung's calls
+  start only after its `sealed_open` record is on disk, and the gates, extensions, and preflights between
+  batches run as before. Preflight checks, `study.check()`, and `Climb` still call the evaluator once at a time.
+
 ### Campaigns: every try at one question
 
 A campaign is one research question and the held-out items that answer it. Put every try at that question in one campaign, so those items get one look across all of them. Start a new campaign for a new question, or when you have new held-out items for the same question. If results from a held-out set you already opened shaped the new question, confirm it on fresh held-out data, because a second campaign folder does not know what the first one saw.

@@ -9,6 +9,8 @@ last complete record, so rerunning the same command resumes the study.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from gauntlet.checks import _previous_run, crash_verdict
@@ -36,14 +38,22 @@ def _payload(key: str, context: RunContext, status: str, **fields: Any) -> dict[
 
 
 def _built_record(
-    study: Study, ledger: Ledger, key: str, context: RunContext, runs: dict[str, dict[str, Any]]
+    study: Study,
+    ledger: Ledger,
+    key: str,
+    context: RunContext,
+    runs: dict[str, dict[str, Any]],
+    call: Callable[[], Any] | None = None,
 ) -> tuple[dict[str, Any], str]:
-    """Return the run's ledger record and its exact line, recording anything that fails as a crashed run."""
+    """Return the run's ledger record and its exact line, recording anything that fails as a crashed run.
+
+    ``call``, when given, returns or raises what the evaluator did for this run in a worker thread.
+    """
     where = f"arm {context.arm.name} at rung {context.rung.label}, seed {context.seed}"
     step = "the evaluator raised"
     try:
         try:
-            returned = study.evaluator(context.arm.candidate, context)
+            returned = study.evaluator(context.arm.candidate, context) if call is None else call()
         except RunExcludedError as exc:
             return ledger.prepare("run", _payload(key, context, "excluded", reason=shown(exc.reason, str)))
         step = "its result could not be checked or recorded:"
@@ -59,15 +69,38 @@ def _built_record(
     return ledger.prepare("run", _payload(key, context, "crashed", reason=f"{where}: {problem.rstrip('.')}.{opened}"))
 
 
+def _context(study: Study, rung: Rung, arm: Arm, seed: int) -> RunContext:
+    """Return the context the evaluator gets for one arm, rung, and seed."""
+    return RunContext(rung=rung, arm=arm, seed=seed, split=study.splits.for_role(rung.role))
+
+
+def evaluation(
+    study: Study, rung: Rung, runs: dict[str, dict[str, Any]], arm: Arm, seed: int
+) -> Callable[[], Any] | None:
+    """Return the evaluator call for a run not recorded yet, for a worker thread, or None when it is recorded."""
+    if f"{arm.name}|{rung.label}|{seed}" in runs:
+        return None
+    return partial(study.evaluator, arm.candidate, _context(study, rung, arm, seed))
+
+
 def run_one(
-    study: Study, ledger: Ledger, rung: Rung, arm: Arm, seed: int, runs: dict[str, dict[str, Any]]
+    study: Study,
+    ledger: Ledger,
+    rung: Rung,
+    arm: Arm,
+    seed: int,
+    runs: dict[str, dict[str, Any]],
+    call: Callable[[], Any] | None = None,
 ) -> StudyResult | None:
-    """Evaluate one arm, rung, and seed, write its record, and return the verdict when it crashed."""
+    """Evaluate one arm, rung, and seed, write its record, and return the verdict when it crashed.
+
+    ``call``, from ``evaluation`` run in a worker thread, stands in for calling the evaluator here.
+    """
     key = f"{arm.name}|{rung.label}|{seed}"
     seen, outcome = _previous_run(study, ledger, runs.get(key))
     if seen:
         return outcome
-    context = RunContext(rung=rung, arm=arm, seed=seed, split=study.splits.for_role(rung.role))
-    payload = ledger.write(*_built_record(study, ledger, key, context, runs))["payload"]
+    context = _context(study, rung, arm, seed)
+    payload = ledger.write(*_built_record(study, ledger, key, context, runs, call))["payload"]
     runs[key] = payload
     return crash_verdict(study, ledger, payload) if payload["status"] == "crashed" else None

@@ -292,8 +292,8 @@ def test_the_evaluator_call_and_everything_that_reads_its_result_stay_inside_one
         "return ledger.prepare('run', _payload(key, context, 'crashed', reason=f\"{where}: {problem.rstrip('.')}.{opened}\"))",
     ]
     assert [ast.unparse(statement) for statement in functions["run_one"].body[-4:]] == [
-        "context = RunContext(rung=rung, arm=arm, seed=seed, split=study.splits.for_role(rung.role))",
-        "payload = ledger.write(*_built_record(study, ledger, key, context, runs))['payload']",
+        "context = _context(study, rung, arm, seed)",
+        "payload = ledger.write(*_built_record(study, ledger, key, context, runs, call))['payload']",
         "runs[key] = payload",
         "return crash_verdict(study, ledger, payload) if payload['status'] == 'crashed' else None",
     ]
