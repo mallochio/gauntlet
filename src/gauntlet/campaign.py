@@ -49,7 +49,7 @@ def _verified(path: Path) -> Ledger:
         with path.open("r+b") as handle:
             handle.truncate(len(complete))
     try:
-        record = Ledger.open(path)
+        record = Ledger._reopen(path, complete)
     except (LedgerIntegrityError, UnicodeDecodeError) as exc:
         raise LedgerIntegrityError(
             f"{path} fails its check ({exc}), so nothing was run or written to the study. To repair it, restore "

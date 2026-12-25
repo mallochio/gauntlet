@@ -65,9 +65,9 @@ def approval_of(record: Ledger) -> dict[str, Any] | None:
 
 
 def variant_ledger(run_dir: Path) -> Ledger | None:
-    """Open a variant's ledger, if it exists."""
+    """Open a variant's ledger, if it exists, checking only what was added since this process last checked it."""
     path = run_dir / "ledger.jsonl"
-    return Ledger.open(path) if path.is_file() else None
+    return Ledger._reopen(path) if path.is_file() else None
 
 
 def run_of(campaign: Campaign, ledger: Ledger) -> str:
