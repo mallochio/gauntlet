@@ -19,6 +19,8 @@ The runner adds four rules for a variant: it runs only in its brief's approved c
 the brief's ends and fixed settings; no variant passes its screen rung until ``breadth`` different ideas
 have screened; the campaign's spending stays within the budget; and only the promoted variant runs the
 confirm rung. Waiting rules raise ``BriefHoldError`` and write nothing; rerunning the same command resumes.
+With ``share_baseline=True``, which the brief hash and approval cover, variants copy each other's baseline runs
+on development rungs instead of evaluating them again; see ``gauntlet.shared_baseline``.
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ class Variant:
     fixed: Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
     ends: Mapping[str, str] = field(default_factory=dict, compare=False, repr=False)
     campaign: Path | None = field(default=None, compare=False)
+    share_baseline: bool = field(default=False, compare=False)
 
     def __post_init__(self) -> None:
         """Require a reason and a kill rule, written before any result exists."""
@@ -86,6 +89,7 @@ class Brief:
     breadth: int = 1
     drafted_by: str = ""
     open: str = ""
+    share_baseline: bool = False
 
     def __post_init__(self) -> None:
         """Reject a brief whose own first idea breaks its fixed settings, or an impossible budget or breadth."""
@@ -103,7 +107,7 @@ class Brief:
         return self.study.name
 
     def hash(self) -> str:
-        """Return the SHA-256 of the whole brief: the lead's study, fixed settings, budget, breadth, and drafter."""
+        """Return the SHA-256 of the whole brief: the lead's study, fixed settings, budget, breadth, drafter, and sharing."""
         return sha(
             {
                 "study": self.study.spec_payload(),
@@ -112,6 +116,7 @@ class Brief:
                 "breadth": self.breadth,
                 "drafted_by": self.drafted_by,
                 **({"open": self.open} if self.open else {}),
+                **({"share_baseline": True} if self.share_baseline else {}),
             }
         )
 
@@ -155,11 +160,14 @@ class Brief:
             if approval is None:
                 frozen = {"brief": digest, "ends": ends(self.study), "fixed": stable_value(dict(self.fixed))}
                 plan = {"budget": self.budget, "breadth": self.breadth}
+                plan.update({"share_baseline": True} if self.share_baseline else {})
                 record.append("approved", {**frozen, **plan, "drafted_by": self.drafted_by, "approved_by": by})
 
     def variant(self, treatment: Any, *, reason: str, kill_if: str) -> Any:
         """Return a Study of one idea: the lead's study with this treatment, a reason, and a kill rule."""
-        marker = Variant(self.hash(), reason, kill_if, dict(self.fixed), ends(self.study), Path(self.campaign))
+        marker = Variant(
+            self.hash(), reason, kill_if, dict(self.fixed), ends(self.study), Path(self.campaign), self.share_baseline
+        )
         name = f"{self.name}--{getattr(treatment, 'name', 'variant')}"
         return replace(self.study, name=name, treatment=treatment, variant=marker)
 

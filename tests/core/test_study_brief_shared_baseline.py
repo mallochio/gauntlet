@@ -1,4 +1,4 @@
-"""Variants of one approved brief share the baseline's development runs, and never a held-out run."""
+"""Variants of a brief approved with share_baseline share the baseline's development runs, never a held-out run."""
 
 from __future__ import annotations
 
@@ -20,9 +20,10 @@ def _counted(candidate: dict[str, float], context: RunContext) -> dict[str, floa
     return _evaluate(candidate, context)
 
 
-def _run_variants(root: Path, monkeypatch: pytest.MonkeyPatch, lifts: tuple[float, ...]) -> dict[str, list]:
-    """Run one variant per lift, promote the last, and return each variant's gates and verdict by name."""
-    brief = Brief(study=replace(_study(), evaluator=_counted), campaign=root, fixed={"steps": 5}, breadth=len(lifts))
+def _run_variants(root: Path, monkeypatch: pytest.MonkeyPatch, lifts: tuple[float, ...], share: bool) -> dict:
+    """Run one variant per lift, promote the last, and return each variant's gates and verdict by name, and the sheet."""
+    study = replace(_study(), evaluator=_counted)
+    brief = Brief(study=study, campaign=root, fixed={"steps": 5}, breadth=len(lifts), share_baseline=share)
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda prompt: prompt.split("(")[1][:8])
     brief.approve(by="Ana")
@@ -38,26 +39,28 @@ def _run_variants(root: Path, monkeypatch: pytest.MonkeyPatch, lifts: tuple[floa
                 pass
     brief.promote(studies[-1], by="researcher")
     run_study(studies[-1])
-    decided = {}
+    decided: dict = {"sheet": brief.sheet()}
     for study in studies:
         ledger = Ledger.open(root / study.spec_hash()[:12] / "ledger.jsonl")
         events = ledger.events()
-        decided[study.treatment.name] = [entry["payload"] for entry in events if entry["event"] in ("gate", "verdict")]
+        gates = [entry["payload"] for entry in events if entry["event"] == "gate"]
+        decided[study.treatment.name] = [*gates, *(entry["payload"]["verdict"] for entry in ledger.events("verdict"))]
     return decided
 
 
-def test_variants_copy_each_others_development_baseline_runs_and_decide_as_if_each_ran_its_own(
+def test_variants_of_a_sharing_brief_copy_development_baseline_runs_and_decide_as_if_each_ran_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lifts = (0.0, 0.1, 0.2)
     CALLS.clear()
-    with monkeypatch.context() as own:
-        own.setattr("gauntlet.run_boundary.shared_run", lambda *args: None)
-        alone = _run_variants(tmp_path / "alone", own, lifts)
+    alone = _run_variants(tmp_path / "alone", monkeypatch, lifts, share=False)
     calls_alone, CALLS[:] = len(CALLS), []
-    shared = _run_variants(tmp_path / "shared", monkeypatch, lifts)
+    shared = _run_variants(tmp_path / "shared", monkeypatch, lifts, share=True)
+    assert "share the baseline's development runs" in shared.pop("sheet")
+    assert "share the baseline" not in alone.pop("sheet")
     assert shared == alone
-    assert shared["v0"][-1]["verdict"] == "killed" and shared["v2"][-1]["verdict"] == "confirmed"
+    assert '"reused_from"' not in "".join(path.read_text() for path in (tmp_path / "alone").rglob("*.jsonl"))
+    assert shared["v0"][-1] == "killed" and shared["v2"][-1] == "confirmed"
     baseline_alone, baseline_once, treatment, held_out = 6 + 12 + 12, 6 + 6, 6 + 12 + 12, 2 * 6
     assert calls_alone == baseline_alone + treatment + held_out == 72
     assert len(CALLS) == baseline_once + treatment + held_out == 54
@@ -85,7 +88,7 @@ def _plant_stray(run_dir: Path, study: Study, run: dict) -> None:
 def test_a_variant_never_copies_a_damaged_or_unrecorded_sibling_or_a_held_out_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    brief = _approved(tmp_path, monkeypatch)
+    brief = _approved(tmp_path, monkeypatch, share_baseline=True)
     first, second, third = (
         brief.variant(Arm(name, {"lift": 0.2, "steps": 5}), reason="more lift", kill_if="no gain")
         for name in ("first", "second", "third")

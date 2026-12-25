@@ -25,6 +25,13 @@ RULES = (
     "One variant, promoted on development results, runs the confirm rung and opens the held-out data, once.",
 )
 
+SHARED_BASELINE = (
+    "Variants share the baseline's development runs: a variant copies the baseline run another variant made at "
+    "the same rung and seed instead of running it again, and the budget charges the copy as if it ran. With an "
+    "evaluator that is not deterministic, the variants then share one baseline draw per seed, so one unlucky "
+    "draw can kill or pass several ideas at once. Held-out runs are never shared."
+)
+
 
 def _plan(brief: Brief) -> list[str]:
     """Return the lead's study sheet as the plan section, with its headings one level down."""
@@ -113,6 +120,7 @@ def _may_change(brief: Brief) -> list[str]:
         "## Rules the runner adds",
         "",
         *(f"- {rule.format(breadth=brief.breadth)}" for rule in RULES),
+        *([f"- {SHARED_BASELINE}"] if brief.share_baseline else []),
         "",
     ]
 
