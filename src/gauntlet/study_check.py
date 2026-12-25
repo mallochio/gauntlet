@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from gauntlet.item_baseline import CHECK_NOTE
 from gauntlet.item_power import assumption_line, items_floor, planning_item_sd, too_few_items_lines
 from gauntlet.ladder_power import PowerPlan, ladder_power, required_seeds
+from gauntlet.ordered_calls import checked_workers
 from gauntlet.pilot import metric_lines, pilot_run
 from gauntlet.preflight_run import preflight_lines
 from gauntlet.seed_reuse import seed_reuse_lines
@@ -187,8 +188,13 @@ def _split_lines(study: Study) -> list[str]:
     return lines if duplicates is None else [*lines, f"    warning: {duplicates}"]
 
 
-def check_study(study: Study, *, pilot: bool = True) -> StudyCheck:
-    """Return a human-readable dry run, optionally with one pilot evaluation."""
+def check_study(study: Study, *, pilot: bool = True, workers: int = 1) -> StudyCheck:
+    """Return a human-readable dry run, optionally with one pilot evaluation.
+
+    ``workers`` above 1 runs the preflight checks of several rungs and arms, and the pilot's paired calls, in
+    threads; the report is the same.
+    """
+    checked_workers(workers)
     lines = [f"Study {study.name}", f"  claim        {study.hypothesis}"]
     lines.append(
         f"  metric       {study.claim.metric}, {study.claim.direction} is better; smallest effect "
@@ -204,10 +210,10 @@ def check_study(study: Study, *, pilot: bool = True) -> StudyCheck:
     lines.extend(_split_lines(study))
     metrics: dict[str, dict[str, float]] = {}
     observed = None
-    preflight, may_pilot = preflight_lines(study)
+    preflight, may_pilot = preflight_lines(study, workers)
     lines.extend(preflight)
     if pilot and may_pilot:
-        metrics, observed, pilot_lines = pilot_run(study)
+        metrics, observed, pilot_lines = pilot_run(study, workers=workers)
         lines.extend(pilot_lines)
         lines.extend(metric_lines(study, metrics))
     lines.append("  reachable    CONFIRMED, REFUTED, INCONCLUSIVE, KILLED, UNPROMISING, UNAFFORDABLE, INADMISSIBLE")

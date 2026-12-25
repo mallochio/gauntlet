@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from collections import deque
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
-from itertools import islice
 from typing import Any
 
 from gauntlet.gate_ledger import last_gate_payload
 from gauntlet.ledger import Ledger
+from gauntlet.ordered_calls import record_in_order
 from gauntlet.spec import Arm
 from gauntlet.synthetic import Rung
 from gauntlet.verdict import StudyResult
@@ -34,34 +32,9 @@ def run_seeds(
     outcome cancels the calls not started yet and waits for the ones running; their results are not recorded.
     """
     pairs = [(arm, seed) for seed in range(first_seed, first_seed + target) for arm in arms]
-    if workers == 1 or evaluation is None:
-        for arm, seed in pairs:
-            outcome = run_one(arm, seed, None)
-            if outcome is not None:
-                return outcome
-        return None
-    return _run_parallel(pairs, run_one, workers, evaluation)
-
-
-def _run_parallel(
-    pairs: list[tuple[Arm, int]], run_one: RunOne, workers: int, evaluation: Evaluation
-) -> StudyResult | None:
-    """Record each pair in order while up to ``workers`` threads make the evaluator calls ahead of it."""
-    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="gauntlet-evaluator")
-    ahead: deque[Future[Any] | None] = deque()
-    upcoming = iter(pairs)
-    try:
-        for arm, seed in pairs:
-            for later in islice(upcoming, 2 * workers - len(ahead)):
-                call = evaluation(*later)
-                ahead.append(None if call is None else pool.submit(call))
-            future = ahead.popleft()
-            outcome = run_one(arm, seed, None if future is None else future.result)
-            if outcome is not None:
-                return outcome
-        return None
-    finally:
-        pool.shutdown(wait=True, cancel_futures=True)
+    one = lambda pair, call: run_one(pair[0], pair[1], call)
+    calls = None if evaluation is None else (lambda pair: evaluation(*pair))
+    return record_in_order(pairs, one, workers=workers, call=calls)
 
 
 def extend_target(ledger: Ledger, rung: Rung, target: int) -> int | None:

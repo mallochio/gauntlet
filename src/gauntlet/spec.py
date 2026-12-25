@@ -167,9 +167,13 @@ class Study:
         if self.variant is not None:
             self.variant.validate(self)
 
-    def check(self, *, pilot: bool = True) -> StudyCheck:
-        """Return a dry-run report, optionally evaluating two pilot pairs per arm."""
-        return check_study(self, pilot=pilot)
+    def check(self, *, pilot: bool = True, workers: int = 1) -> StudyCheck:
+        """Return a dry-run report, optionally evaluating two pilot pairs per arm.
+
+        ``workers`` above 1 calls the preflight checks and the evaluator for that many rungs, arms, or pilot
+        seeds at once, in threads, so both must be thread-safe; the report is the same as with one worker.
+        """
+        return check_study(self, pilot=pilot, workers=workers)
 
     def sheet(self) -> str:
         """Return the study as a Markdown spec sheet to read, share, or hand to an agent; it runs nothing."""

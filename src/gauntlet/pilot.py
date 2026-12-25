@@ -2,22 +2,31 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING
 
 from gauntlet.entities import Arm, EvaluationResult, RunContext, Split, as_evaluation_result
 from gauntlet.estimates import sample_sd
 from gauntlet.item_baseline import pilot_lines
 from gauntlet.item_scores import recorded_item_scores, shape_problem
+from gauntlet.ordered_calls import Result, record_in_order
 from gauntlet.seed_reuse import rung_first_seed
 
 if TYPE_CHECKING:
     from gauntlet.spec import Study
 
 
-def _pilot_result(study: Study, arm: Arm, context: RunContext) -> tuple[EvaluationResult | None, str | None]:
-    """Evaluate one arm once and return its result, or the reason the pilot stops."""
+def _pilot_result(
+    study: Study, arm: Arm, context: RunContext, returned: Result | None = None
+) -> tuple[EvaluationResult | None, str | None]:
+    """Evaluate one arm once and return its result, or the reason the pilot stops.
+
+    ``returned``, when given, returns or raises what that evaluator call did in a worker thread.
+    """
     try:
-        result = study.evaluator(arm.candidate, context)
+        result = study.evaluator(arm.candidate, context) if returned is None else returned()
     except Exception as exc:
         return None, f"{arm.name} raised {type(exc).__name__}: {exc}"
     evaluated = as_evaluation_result(result)
@@ -25,35 +34,59 @@ def _pilot_result(study: Study, arm: Arm, context: RunContext) -> tuple[Evaluati
     return (evaluated, None) if problem is None else (None, f"{arm.name}: {problem}")
 
 
-def pilot_run(study: Study, seeds: int = 2) -> tuple[dict[str, dict[str, float]], float | None, list[str]]:
-    """Evaluate a few paired seeds on the first rung and return metrics, SD, and what the item scores show."""
+@dataclass
+class _Paired:
+    """What the pilot's paired calls returned, noted in serial order: metrics, item scores, and claim values."""
+
+    metrics: dict[str, dict[str, float]] = field(default_factory=dict)
+    items: dict[str, list[dict[str, float]]] = field(default_factory=lambda: defaultdict(list))
+    scores: dict[str, list[float | None]] = field(default_factory=lambda: defaultdict(list))
+    claims: dict[str, list[float]] = field(default_factory=lambda: defaultdict(list))
+
+    def noted(self, study: Study, context: RunContext, returned: Result | None) -> str | None:
+        """Note one paired call, made here or in a worker (``returned``), or return why the pilot stops."""
+        evaluated, problem = _pilot_result(study, context.arm, context, returned)
+        if evaluated is None:
+            return problem
+        name = context.arm.name
+        self.metrics[name] = {str(key): float(value) for key, value in evaluated.metrics.items()}
+        self.items[name].append(recorded_item_scores(evaluated.info))
+        self.scores[name].append(evaluated.metrics.get(study.claim.metric))
+        self.claims[name].append(self.metrics[name].get(study.claim.metric, 0.0))
+        return None
+
+
+def pilot_run(
+    study: Study, seeds: int = 2, workers: int = 1
+) -> tuple[dict[str, dict[str, float]], float | None, list[str]]:
+    """Evaluate a few paired seeds on the first rung and return metrics, SD, and what the item scores show.
+
+    With ``workers`` above 1, up to that many of the paired calls run at once in threads. The call on half
+    of dev starts only after they all succeeded, as it would serially.
+    """
     rung = study.ladder.rungs[0]
     arms = (study.baseline, study.treatment)
-    metrics: dict[str, dict[str, float]] = {arm.name: {} for arm in arms}
-    items: dict[str, list[dict[str, float]]] = {arm.name: [] for arm in arms}
-    scores: dict[str, list[float | None]] = {arm.name: [] for arm in arms}
-    deltas: list[float] = []
+    paired = _Paired({arm.name: {} for arm in arms})
     first = max(rung_first_seed(study.ladder, step) + step.cap for step in study.ladder.rungs)
-    for seed in range(seeds):
-        for arm in arms:
-            context = RunContext(rung=rung, arm=arm, seed=first + seed, split=study.splits.dev)
-            evaluated, problem = _pilot_result(study, arm, context)
-            if evaluated is None:
-                return metrics, None, [f"  pilot        {problem}"]
-            metrics[arm.name] = {str(key): float(value) for key, value in evaluated.metrics.items()}
-            items[arm.name].append(recorded_item_scores(evaluated.info))
-            scores[arm.name].append(evaluated.metrics.get(study.claim.metric))
-        claim = [metrics[arm.name].get(study.claim.metric, 0.0) for arm in arms]
-        deltas.append(claim[1] - claim[0])
+    contexts = [
+        RunContext(rung=rung, arm=arm, seed=first + seed, split=study.splits.dev)
+        for seed in range(seeds)
+        for arm in arms
+    ]
+    calls = lambda context: partial(study.evaluator, context.arm.candidate, context)
+    problem = record_in_order(contexts, partial(paired.noted, study), workers=workers, call=calls)
+    if problem is not None:
+        return paired.metrics, None, [f"  pilot        {problem}"]
+    claims = paired.claims[study.baseline.name], paired.claims[study.treatment.name]
+    deltas = [after - before for before, after in zip(*claims, strict=True)]
     observed = sample_sd(deltas) if len(deltas) > 1 else None
     span = f"{first}-{first + seeds - 1}"
     subject = f"{seeds} paired seeds {span} on {rung.label}; observed paired SD {observed or 0:.4g}"
-    line = f"  pilot        {subject}"
     canaries = [
-        *_seed_lines(scores, span, study.claim.covers),
-        *_split_lines(study, first, scores[study.baseline.name][0]),
+        *_seed_lines(paired.scores, span, study.claim.covers),
+        *_split_lines(study, first, paired.scores[study.baseline.name][0]),
     ]
-    return metrics, observed, [line, *canaries, *pilot_lines(study, items)]
+    return paired.metrics, observed, [f"  pilot        {subject}", *canaries, *pilot_lines(study, paired.items)]
 
 
 def _seed_lines(scores: dict[str, list[float | None]], span: str, covers: str) -> list[str]:
