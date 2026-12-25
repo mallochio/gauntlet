@@ -16,7 +16,7 @@ def stable_value(value: Any) -> Any:
     """Recursively convert a value into a stable JSON-ready form."""
     if type(value) in SCALAR_TYPES:
         return value
-    if type(value) in (list, tuple) and all(type(item) in SCALAR_TYPES for item in value):
+    if type(value) in (list, tuple) and SCALAR_TYPES.issuperset(map(type, value)):
         return list(value)
     if is_dataclass(value):
         return stable_value(asdict(cast(Any, value)))
