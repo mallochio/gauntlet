@@ -25,7 +25,7 @@ from gauntlet.gates import Verdict
 from gauntlet.ledger import Ledger, MemoryLedger
 from gauntlet.referee import RefereeError
 from gauntlet.registration import _ensure_registration, exclusive_run, open_ledger
-from gauntlet.run_boundary import run_one
+from gauntlet.run_boundary import evaluation, run_one
 from gauntlet.rung_gate import _apply_gate
 from gauntlet.seed_reuse import rung_first_seed
 from gauntlet.spec import Arm, Study
@@ -119,18 +119,34 @@ def _run_rung(
     arms: tuple[Arm, ...],
     existing_runs: dict[str, dict[str, Any]],
     campaign: Campaign | None,
+    workers: int = 1,
 ) -> StudyResult | None:
-    """Run one rung's seeds, extension, and gate."""
+    """Run one rung's seeds, extension, and gate; ``workers`` evaluator calls of a seed batch may run at once."""
     if _rung_gated(ledger, rung):
         gate = decide(ledger, f"reading the gate at rung {rung.label}", partial(terminal_gate, ledger, rung))
         return _record_verdict(study, ledger, *gate) if gate is not None else None
     ready = before_rung(study, ledger, rung, campaign) or _prepare_rung(study, ledger, rung, arms, campaign)
     if ready is not None:
         return ready
-    one = lambda arm, seed: run_one(study, ledger, rung, arm, seed, existing_runs)
+    return _run_batches(study, ledger, rung, rung_index, arms, existing_runs, workers)
+
+
+def _run_batches(
+    study: Study,
+    ledger: Ledger,
+    rung: Rung,
+    rung_index: int,
+    arms: tuple[Arm, ...],
+    existing_runs: dict[str, dict[str, Any]],
+    workers: int,
+) -> StudyResult | None:
+    """Run a prepared rung's seed batches, gating after each and extending while the gate asks for more seeds."""
+    one = lambda arm, seed, call: run_one(study, ledger, rung, arm, seed, existing_runs, call)
+    calls = partial(evaluation, study, rung, existing_runs)
+    first = rung_first_seed(study.ladder, rung)
     target = rung.seeds
     while True:
-        outcome = run_seeds(arms, target, one, first_seed=rung_first_seed(study.ladder, rung))
+        outcome = run_seeds(arms, target, one, first_seed=first, workers=workers, evaluation=calls)
         if outcome is not None:
             return outcome
         stage = f"deciding the gate at rung {rung.label}"
@@ -143,11 +159,18 @@ def _run_rung(
         target = next_target
 
 
-def run_study(study: Study, run_dir: str | Path | None = None, *, campaign: str | Path | None = None) -> StudyResult:
+def run_study(
+    study: Study, run_dir: str | Path | None = None, *, campaign: str | Path | None = None, workers: int = 1
+) -> StudyResult:
     """Run or resume a study and return its verdict; ``campaign=`` runs it in that campaign's directory for the spec.
 
-    A variant of a brief runs in its brief's campaign, so pass neither.
+    A variant of a brief runs in its brief's campaign, so pass neither. ``workers`` above 1 calls the evaluator
+    for up to that many runs of a rung's seed batch at once, in threads of this process, so the evaluator must be
+    thread-safe. The ledger gets the same records in the same order as with one worker, and ``workers`` is not
+    part of the spec, so changing it between a run and its resume is allowed.
     """
+    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+        raise ValueError(f"workers must be a whole number of at least 1, got {workers!r}")
     if study.variant is not None and run_dir is None and campaign is None:
         campaign = study.variant.campaign
     path, joined = Campaign.locate(study, run_dir, campaign)
@@ -157,7 +180,7 @@ def run_study(study: Study, run_dir: str | Path | None = None, *, campaign: str 
         if ledger is None:
             assert error is not None
             return error
-        return _run_on_ledger(study, ledger, path, joined)
+        return _run_on_ledger(study, ledger, path, joined, workers)
 
 
 def run_on_ledger(study: Study, ledger: Ledger, path: Path, campaign: Campaign | None = None) -> StudyResult:
@@ -173,7 +196,9 @@ def run_on_ledger(study: Study, ledger: Ledger, path: Path, campaign: Campaign |
         return _run_on_ledger(study, ledger, path, campaign)
 
 
-def _run_on_ledger(study: Study, ledger: Ledger, path: Path, campaign: Campaign | None) -> StudyResult:
+def _run_on_ledger(
+    study: Study, ledger: Ledger, path: Path, campaign: Campaign | None, workers: int = 1
+) -> StudyResult:
     """Run or resume a study on a ledger the caller has locked (or a memory ledger)."""
     if ledger.last("verdict") is None:
         admit(study, ledger, campaign)
@@ -193,7 +218,7 @@ def _run_on_ledger(study: Study, ledger: Ledger, path: Path, campaign: Campaign 
         return crash
     arms = (study.baseline, study.treatment)
     for rung_index, rung in enumerate(study.ladder.rungs):
-        outcome = _run_rung(study, ledger, rung, rung_index, arms, existing_runs, campaign)
+        outcome = _run_rung(study, ledger, rung, rung_index, arms, existing_runs, campaign, workers)
         if outcome is not None:
             return outcome
     return _record_verdict(study, ledger, Verdict.INCONCLUSIVE, "ladder ended without a terminal rung")
