@@ -16,6 +16,7 @@ researchers score the items it releases.
 
 from __future__ import annotations
 
+import http.client
 import json
 import threading
 import urllib.error
@@ -142,17 +143,24 @@ def serve_referee(
 
 
 def _call(url: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Call the referee and return its JSON answer, turning a refusal or a network failure into RefereeError."""
+    """Call the referee and return its JSON answer, turning a refusal or a network failure into RefereeError.
+
+    An answer cut off mid-body or not readable as JSON is a network failure too. The referee records a
+    release when it sends the items, so after a failed release only the same spec can fetch them again.
+    """
     body = None if data is None else json.dumps(data).encode()
     request = urllib.request.Request(url, body, {"Content-Type": "application/json"} if body else {})
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return json.loads(response.read())
     except urllib.error.HTTPError as exc:
-        reason = json.loads(exc.read() or b"{}").get("error", str(exc))
+        try:
+            reason = json.loads(exc.read() or b"{}").get("error", str(exc))
+        except (OSError, http.client.HTTPException, ValueError, AttributeError):
+            reason = str(exc)
         raise RefereeError(f"the referee at {url} refused: {reason}", refused=True) from exc
-    except OSError as exc:
-        raise RefereeError(f"the referee at {url} cannot be reached: {exc}") from exc
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        raise RefereeError(f"the referee at {url} cannot be reached or sent a broken answer: {exc}") from exc
 
 
 class Referee:

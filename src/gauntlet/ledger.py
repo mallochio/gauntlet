@@ -21,7 +21,7 @@ def _jsonable(value: Any) -> Any:
     if is_dataclass(value):
         return _jsonable(asdict(cast(Any, value)))
     if isinstance(value, Enum):
-        return value.value
+        return _jsonable(value.value)
     if isinstance(value, dict):
         return {str(key): _jsonable(item) for key, item in sorted(value.items(), key=lambda item: str(item[0]))}
     if isinstance(value, (list, tuple)):
@@ -32,12 +32,12 @@ def _jsonable(value: Any) -> Any:
 
 
 def _canonical_json(value: Any) -> str:
-    """Serialize a value to canonical JSON with sorted keys."""
-    return json.dumps(_jsonable(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    """Serialize an already JSON-safe value (``_jsonable`` output or parsed JSON) to canonical JSON."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
 
 
 def _record_hash(record: dict[str, Any]) -> str:
-    """Hash one ledger record, excluding its own ``hash`` field."""
+    """Hash one JSON-safe ledger record, excluding its own ``hash`` field."""
     body = {key: value for key, value in record.items() if key != "hash"}
     return hashlib.sha256(_canonical_json(body).encode()).hexdigest()
 
