@@ -11,9 +11,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from gauntlet.campaign import Campaign
 from gauntlet.checks import _previous_run, crash_verdict
 from gauntlet.ledger import Ledger
 from gauntlet.run_result import normalized, result_problem, shown, storable_info
+from gauntlet.shared_baseline import shared_run
 from gauntlet.spec import Arm, RunContext, RunExcludedError, Study, as_evaluation_result
 from gauntlet.synthetic import Rung
 from gauntlet.verdict import StudyResult
@@ -60,13 +62,23 @@ def _built_record(
 
 
 def run_one(
-    study: Study, ledger: Ledger, rung: Rung, arm: Arm, seed: int, runs: dict[str, dict[str, Any]]
+    study: Study,
+    ledger: Ledger,
+    rung: Rung,
+    arm: Arm,
+    seed: int,
+    runs: dict[str, dict[str, Any]],
+    campaign: Campaign | None = None,
 ) -> StudyResult | None:
-    """Evaluate one arm, rung, and seed, write its record, and return the verdict when it crashed."""
+    """Evaluate one arm, rung, and seed, or copy a sibling variant's baseline run; write it, and return a crash verdict."""
     key = f"{arm.name}|{rung.label}|{seed}"
     seen, outcome = _previous_run(study, ledger, runs.get(key))
     if seen:
         return outcome
+    shared = shared_run(study, ledger, campaign, rung, arm, key, runs)
+    if shared is not None:
+        runs[key] = ledger.append("run", shared)["payload"]
+        return None
     context = RunContext(rung=rung, arm=arm, seed=seed, split=study.splits.for_role(rung.role))
     payload = ledger.write(*_built_record(study, ledger, key, context, runs))["payload"]
     runs[key] = payload

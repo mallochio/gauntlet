@@ -126,7 +126,7 @@ def _run_rung(
     ready = before_rung(study, ledger, rung, campaign) or _prepare_rung(study, ledger, rung, arms, campaign)
     if ready is not None:
         return ready
-    one = lambda arm, seed: run_one(study, ledger, rung, arm, seed, existing_runs)
+    one = lambda arm, seed: run_one(study, ledger, rung, arm, seed, existing_runs, campaign)
     target = rung.seeds
     while True:
         outcome = run_seeds(arms, target, one, first_seed=rung_first_seed(study.ladder, rung))

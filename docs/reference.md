@@ -424,6 +424,24 @@ before any idea runs a later rung. `open` says in words what the open settings d
   until a variant is promoted. Rerun the same command once the wait is over. A rung that would take
   the campaign over its budget ends the variant `UNAFFORDABLE`; a variant other than the promoted one
   that reaches the confirm rung ends `INADMISSIBLE`.
+- Variants share the baseline's development runs. The brief fixes the baseline arm, evaluator, data,
+  and ladder, so before a variant evaluates its baseline at a development rung and seed, it copies the
+  counted run with the same arm, rung, and seed that another variant in the campaign evaluated itself.
+  It copies only from a variant the campaign recorded, whose ledger verifies and whose registration
+  holds that variant's spec hash. The copy keeps the metrics, info, and measured cost, and adds
+  `reused_from` with the source run directory and that record's sequence number and hash. The confirm
+  rung is never copied: the promoted variant runs every held-out evaluation itself. With `V` variants,
+  `D` development runs per arm, and `C` confirm seeds, the evaluator runs about `(V + 1)·D + 2C` times
+  instead of `2·V·D + 2C`. Two variants running at the same moment may both evaluate the same baseline
+  run; that costs compute, not correctness.
+  - **The budget charges a copied run as if it ran,** so every hold, gate, and `UNAFFORDABLE` comes out
+    as it would without copying, and the budget overstates real spending by the copied runs.
+  - **With an evaluator that is not deterministic, variants share one baseline draw per seed.** Each
+    variant still pairs its baseline and treatment at the same seed, and its own estimate has the same
+    distribution as before, but the variants' development effects now move together: one unlucky
+    baseline draw can kill or pass several ideas at once, while the difference between two variants is
+    more precise, because the baseline noise cancels. Held-out runs are never shared, so the confirm
+    verdict is unaffected.
 - `brief.learned(variant, note)` records what an idea taught, most often why its kill rule fired.
 - `brief.promote(variant, by=name)` picks the one variant that faces the held-out data, after its
   last development rung passed. A second promotion is refused.
@@ -1044,7 +1062,7 @@ spent 7.0
 ['promote', 'promote', 'confirm']
 ```
 
-The event types are `registration`, `preflight`, `run`, `gate`, `sealed_open`, and `verdict`. Each record has a sequence number, the previous record's hash, and its own hash. Do
+The event types are `registration`, `preflight`, `run`, `gate`, `sealed_open`, and `verdict`. A brief variant's `run` record with `reused_from` is a copy of another variant's baseline run on development data; see [`Brief`](#brief-a-leads-frozen-plan-and-researchers-variants). Each record has a sequence number, the previous record's hash, and its own hash. Do
 not edit the file by hand; a broken chain makes the study `INADMISSIBLE`.
 
 ## Other names in `gauntlet`
