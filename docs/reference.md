@@ -484,8 +484,11 @@ refusal to its own hash-chained record. `Referee(url)` takes the place of the he
 `Splits`. It knows the split's name, size, fingerprint, content digest, and the hashes of its keys and
 items, so the spec hash pins the items and the split-disjointness check compares key hashes, but the items
 arrive only when the confirm rung opens the held-out split. A refusal ends the study `INADMISSIBLE`;
-an unreachable referee raises `RefereeError` and the run resumes on rerun. The referee holds data
-and counts looks; it does not run the evaluator.
+an unreachable referee, or an answer cut off mid-body or not readable as JSON, raises `RefereeError`
+and the run resumes on rerun. The referee records a release when it sends the items, so after a failed
+release only a rerun of the same spec gets them: a changed spec is refused with a 409 and ends
+`INADMISSIBLE`, even though no run ledger recorded an opening. The referee holds data and counts looks;
+it does not run the evaluator.
 
 ## `StudyCheck`
 

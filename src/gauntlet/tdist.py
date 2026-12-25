@@ -63,7 +63,11 @@ def student_t_cdf(value: float, degrees_of_freedom: float) -> float:
 
 @lru_cache(maxsize=4096)
 def t_quantile(probability: float, degrees_of_freedom: float) -> float:
-    """Return the Student t quantile at ``probability`` by bisection; repeated calls are cached."""
+    """Return the Student t quantile at ``probability`` by bisection; repeated calls are cached.
+
+    The bisection stops once a step leaves ``low`` and ``high`` unchanged, because every later step
+    would repeat it.
+    """
     if not 0.0 < probability < 1.0:
         raise ValueError(f"probability must be in (0, 1), got {probability}")
     low, high = -1.0, 1.0
@@ -74,7 +78,11 @@ def t_quantile(probability: float, degrees_of_freedom: float) -> float:
     for _ in range(_MAX_ITERATIONS):
         middle = (low + high) / 2.0
         if student_t_cdf(middle, degrees_of_freedom) < probability:
+            if middle == low:
+                break
             low = middle
         else:
+            if middle == high:
+                break
             high = middle
     return (low + high) / 2.0

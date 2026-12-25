@@ -16,7 +16,7 @@ from enum import Enum
 from typing import Any, cast
 
 from gauntlet.entities import Claim, EvaluationResult
-from gauntlet.item_scores import SCORE_LIMIT, run_problem
+from gauntlet.item_scores import SCORE_LIMIT, plain_floats, run_problem
 
 INFO_TEXT_LIMIT = 100_000
 REASON_TEXT_LIMIT = 200
@@ -65,8 +65,11 @@ def normalized(result: EvaluationResult) -> EvaluationResult:
         info = dict(info)
         if info.get("cost") is not None:
             info["cost"] = plain(info["cost"])
-        if isinstance(info.get("item_scores"), Mapping):
-            info["item_scores"] = {key: plain(score) for key, score in info["item_scores"].items()}
+        scores = info.get("item_scores")
+        if type(scores) is dict and plain_floats(scores):
+            info["item_scores"] = dict(scores)
+        elif isinstance(scores, Mapping):
+            info["item_scores"] = {key: plain(score) for key, score in scores.items()}
     return EvaluationResult({metric: plain(value) for metric, value in result.metrics.items()}, info)
 
 
@@ -116,7 +119,7 @@ def result_problem(claim: Claim, result: Any, rung: str, runs: dict[str, dict[st
         return cost
     if claim.covers == "seeds_and_items":
         scores = result.info.get("item_scores") if isinstance(result.info, dict) else None
-        for item, score in scores.items() if isinstance(scores, Mapping) else ():
+        for item, score in scores.items() if isinstance(scores, Mapping) and not plain_floats(scores) else ():
             if isinstance(score, (int, float)) and not _usable(score):
                 shown_item, shown_score = shown(item, str, REASON_TEXT_LIMIT), shown(score, limit=REASON_TEXT_LIMIT)
                 return (

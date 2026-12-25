@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, is_dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any, cast
 
-_VERIFIED: dict[Path, tuple[bytes, int, tuple[dict[str, Any], ...]]] = {}
+_VERIFIED: dict[Path, tuple[bytes, tuple[dict[str, Any], ...]]] = {}
 
 
 class LedgerIntegrityError(RuntimeError):
@@ -23,7 +24,7 @@ def _jsonable(value: Any) -> Any:
     if is_dataclass(value):
         return _jsonable(asdict(cast(Any, value)))
     if isinstance(value, Enum):
-        return value.value
+        return _jsonable(value.value)
     if isinstance(value, dict):
         return {str(key): _jsonable(item) for key, item in sorted(value.items(), key=lambda item: str(item[0]))}
     if isinstance(value, (list, tuple)):
@@ -34,29 +35,55 @@ def _jsonable(value: Any) -> Any:
 
 
 def _canonical_json(value: Any) -> str:
-    """Serialize a value to canonical JSON with sorted keys."""
-    return json.dumps(_jsonable(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    """Serialize an already JSON-safe value (``_jsonable`` output or parsed JSON) to canonical JSON."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
 
 
 def _record_hash(record: dict[str, Any]) -> str:
-    """Hash one ledger record, excluding its own ``hash`` field."""
+    """Hash one JSON-safe ledger record, excluding its own ``hash`` field."""
     body = {key: value for key, value in record.items() if key != "hash"}
     return hashlib.sha256(_canonical_json(body).encode()).hexdigest()
 
 
-def _parse(lines: list[str], first_line: int) -> list[dict[str, Any]]:
-    """Parse ledger lines into records, numbering them in errors from ``first_line + 1``."""
+def _raise_decode_error(path: Path) -> None:
+    """Raise the UTF-8 error that decoding the whole file gives, if any, so it wins over a bad line as before."""
+    path.read_text(encoding="utf-8")
+
+
+def _read_records(path: Path) -> list[dict[str, Any]]:
+    """Parse a ledger file one line at a time, without holding the whole text and all its lines at once."""
+    with path.open("rb") as handle:
+        return _parse_chunks(handle, lambda: _raise_decode_error(path))
+
+
+def _parse_chunks(chunks: Iterable[bytes], decode_all: Callable[[], object]) -> list[dict[str, Any]]:
+    """Parse b"\\n"-ended chunks of a ledger into records; ``decode_all`` decodes the whole content.
+
+    Splitting each b"\\n"-ended chunk with ``str.splitlines`` gives the same lines and line numbers as splitting the
+    whole decoded text, and a UTF-8 error anywhere in the content still wins over a bad line, with the same message,
+    because ``decode_all`` runs before any line error is raised.
+    """
     entries: list[dict[str, Any]] = []
-    for line_number, line in enumerate(lines, start=first_line + 1):
-        if not line.strip():
-            continue
+    line_number = 0
+    for chunk in chunks:
         try:
-            record = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise LedgerIntegrityError(f"ledger line {line_number} is not valid JSON") from exc
-        if not isinstance(record, dict):
-            raise LedgerIntegrityError(f"ledger line {line_number} is not an object")
-        entries.append(record)
+            text = chunk.decode("utf-8")
+        except UnicodeDecodeError:
+            decode_all()
+            raise
+        for line in text.splitlines():
+            line_number += 1
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as exc:
+                decode_all()
+                raise LedgerIntegrityError(f"ledger line {line_number} is not valid JSON") from exc
+            if not isinstance(record, dict):
+                decode_all()
+                raise LedgerIntegrityError(f"ledger line {line_number} is not an object")
+            entries.append(record)
     return entries
 
 
@@ -91,7 +118,7 @@ class Ledger:
             ledger_path.parent.mkdir(parents=True, exist_ok=True)
             ledger_path.touch()
             return cls(ledger_path, [])
-        ledger = cls(ledger_path, _parse(ledger_path.read_text(encoding="utf-8").splitlines(), 0))
+        ledger = cls(ledger_path, _read_records(ledger_path))
         ledger.verify()
         return ledger
 
@@ -100,34 +127,28 @@ class Ledger:
         """Open an existing ledger like ``open``, verifying only the lines added since this process last verified it.
 
         ``data`` is the file's content when the caller already read it. When the bytes this process last verified
-        are an exact prefix of the file, only the rest is parsed and checked, continuing the hash chain; any
-        other change, such as an edit earlier in the file or a shorter file, gets the full check ``open`` does and
-        raises its error. Only bytes that end with a complete line are kept, since only they split into the same lines
-        once more follow; ``_VERIFIED`` maps each resolved path to those bytes, their line count, and their records.
+        are an exact prefix of the file, only the rest is parsed and checked, continuing the hash chain. Anything
+        else, including any problem in the new lines, gets the full check ``open`` does on the same bytes and raises
+        its error. Only bytes that end with a complete line are kept, since only they split into the same lines
+        once more follow; ``_VERIFIED`` maps each resolved path to those bytes and their records.
         """
         ledger_path = Path(path)
         key = ledger_path.resolve()
-        if data is None:
-            data = ledger_path.read_bytes()
+        content = ledger_path.read_bytes() if data is None else data
         cached = _VERIFIED.pop(key, None)
         entries: list[dict[str, Any]] | None = None
-        line_count = 0
-        if cached is not None and data.startswith(cached[0]):
-            known, line_count, previous = cached
+        if cached is not None and content.startswith(cached[0]):
+            known, previous = cached
             try:
-                lines = data[len(known) :].decode("utf-8").splitlines()
-                entries = [*previous, *_parse(lines, line_count)]
+                entries = [*previous, *_parse_chunks(io.BytesIO(content[len(known) :]), lambda: None)]
                 _verify_chain(entries, len(previous))
-                line_count += len(lines)
             except (LedgerIntegrityError, UnicodeDecodeError):
                 entries = None
         if entries is None:
-            lines = data.decode("utf-8").splitlines()
-            entries = _parse(lines, 0)
+            entries = _parse_chunks(io.BytesIO(content), lambda: content.decode("utf-8"))
             _verify_chain(entries, 0)
-            line_count = len(lines)
-        if data.endswith(b"\n"):
-            _VERIFIED[key] = (data, line_count, tuple(entries))
+        if content.endswith(b"\n"):
+            _VERIFIED[key] = (content, tuple(entries))
         return cls(ledger_path, entries)
 
     def verify(self) -> None:
