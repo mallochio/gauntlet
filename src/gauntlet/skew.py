@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING
 from gauntlet.estimates import sample_sd
 from gauntlet.ledger import Ledger
 from gauntlet.pairs import improvements
+from gauntlet.skew_limits import SEED_COUNTS, stored_limits, version_group
 
 if TYPE_CHECKING:
     from gauntlet.spec import Study
@@ -112,11 +113,16 @@ def _measures(groups: Sequence[Sequence[float]]) -> tuple[float, float]:
 
 @lru_cache(maxsize=256)
 def _limits(sizes: tuple[int, ...]) -> tuple[float, float]:
+    """Return each measure's limit for these sorted rung sizes, from the stored table when it holds them."""
+    return stored_limits(sizes) or simulated_limits(sizes)
+
+
+def simulated_limits(sizes: tuple[int, ...]) -> tuple[float, float]:
     """Return each measure's limit: the size that normal differences at these rung sizes exceed 2.5% of the time.
 
     Half of those exceed it in each direction, so the two measures together flag a normal sample toward harm at
     most ``FALSE_FLAG_RATE`` of the time. The simulation is seeded, so the same rung sizes always give the same
-    limits.
+    limits; :mod:`gauntlet.skew_limits` stores them for common ladders.
     """
     rng = random.Random(0)
     draws = [_measures([[rng.gauss(0.0, 1.0) for _ in range(size)] for size in sizes]) for _ in range(_TRIALS)]
@@ -124,6 +130,21 @@ def _limits(sizes: tuple[int, ...]) -> tuple[float, float]:
     around_means = sorted(abs(draw[0]) for draw in draws)
     around_medians = sorted(abs(draw[1]) for draw in draws)
     return around_means[index], around_medians[index]
+
+
+def table_sizes() -> list[tuple[int, ...]]:
+    """Return the rung sizes :mod:`gauntlet.skew_limits` stores: one to three rungs of each of its seed counts."""
+    shapes = ((count,) * rungs for count in SEED_COUNTS for rungs in (1, 2, 3))
+    return [shape for shape in shapes if sum(shape) >= MIN_PAIRS]
+
+
+def print_table_group() -> None:
+    """Print this interpreter's group of the stored limits, simulated afresh, to paste over the stored one."""
+    print(f'    "{version_group()}": {{')
+    for sizes in table_sizes():
+        around_means, around_medians = simulated_limits(sizes)
+        print(f'        {sizes!r}: ("{around_means.hex()}", "{around_medians.hex()}"),')
+    print("    },")
 
 
 def pooled_skew(groups: Sequence[Sequence[float]]) -> SkewCheck | None:
