@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from _confirm_helpers import GuardDropEvaluator, InterruptingEvaluator, make_effect, make_study
 
-from gauntlet import Ledger, SpecChangedError, Study, StudyResult, Verdict, open_confirm_split, run_study
+from gauntlet import Ledger, SpecChangedError, Split, Study, StudyResult, Verdict, open_confirm_split, run_study
 
 
 def _other_claim(study: Study) -> Study:
@@ -120,3 +120,19 @@ def test_opening_the_confirm_split_twice_after_promotion_is_inadmissible(tmp_pat
 
     assert result is not None and result.verdict is Verdict.INADMISSIBLE
     assert result.reason == "confirm split opened twice"
+
+
+def test_a_dict_item_edited_in_place_after_the_split_was_hashed_is_refused(tmp_path: Path) -> None:
+    evaluator = InterruptingEvaluator(make_effect())
+    items = tuple({"id": index} for index in range(100))
+    study = make_study(evaluator=evaluator)
+    study = replace(study, splits=replace(study.splits, dev=Split("search", items)))
+    run_dir = tmp_path / "run"
+    _interrupted(study, run_dir)
+    stored = (run_dir / "ledger.jsonl").read_bytes()
+
+    items[0]["id"] = "edited"
+
+    with pytest.raises(SpecChangedError, match="registered to a different spec"):
+        run_study(study, run_dir)
+    assert (run_dir / "ledger.jsonl").read_bytes() == stored
