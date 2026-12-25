@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from gauntlet.ledger import Ledger
-from gauntlet.preflight.core import held_out_content_digest, item_hashes
+from gauntlet.preflight.core import _kept, held_out_content_digest, item_hashes
 from gauntlet.record_index import index
 
 DEVELOPMENT = "ran on as development data"
@@ -46,7 +46,7 @@ def reuse_problem(record: Ledger, by: str, held_out: Any, *, opened: bool) -> st
             )
     if opened:
         return None
-    hashes = set(item_hashes(held_out) or ())
+    hashes = _kept(held_out, "item_hash_set", lambda: frozenset(item_hashes(held_out) or ()))
     if hashes.isdisjoint(found.used):
         return None
     for entry in record.events("items"):

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 from _confirm_helpers import GuardDropEvaluator, InterruptingEvaluator, make_effect, make_study
 
 from gauntlet import Ledger, SpecChangedError, Split, Study, StudyResult, Verdict, open_confirm_split, run_study
+from gauntlet.preflight import core
 
 
 def _other_claim(study: Study) -> Study:
@@ -136,3 +138,84 @@ def test_a_dict_item_edited_in_place_after_the_split_was_hashed_is_refused(tmp_p
     with pytest.raises(SpecChangedError, match="registered to a different spec"):
         run_study(study, run_dir)
     assert (run_dir / "ledger.jsonl").read_bytes() == stored
+
+
+class _Shown(str):
+    def __str__(self) -> str:
+        return "shown"
+
+
+def _nested(levels: int) -> Any:
+    value: Any = 1
+    for _ in range(levels):
+        value = [value]
+    return value
+
+
+def _deepest(value: list[Any]) -> list[Any]:
+    while isinstance(value[0], list):
+        value = value[0]
+    return value
+
+
+def _self_containing(item: dict[str, Any]) -> None:
+    loop: list[Any] = [1]
+    loop.append(loop)
+    item["loop"] = loop
+
+
+def _reads(split: Split, held_out: Split) -> list[Any]:
+    reads = [
+        lambda: split.fingerprint,
+        lambda: core.split_keys(split),
+        lambda: core.item_hashes(split),
+        lambda: core.held_out_content_digest(split),
+        lambda: core.held_out_digest(split),
+        lambda: core._kept(split, "item_hash_set", lambda: frozenset(core.item_hashes(split) or ())),
+        lambda: core._kept(split, "disjoint", lambda: core.split_keys(split), held_out),
+    ]
+    values = []
+    for read in reads:
+        try:
+            values.append(read())
+        except (RecursionError, ValueError) as exc:
+            values.append(type(exc))
+    return values
+
+
+@pytest.mark.parametrize(
+    ("key", "extra", "edit"),
+    [
+        ("id", {}, lambda item: item.update(n=1.0)),
+        ("id", {}, lambda item: item.update(n=True)),
+        ("id", {}, lambda item: item.update(x=-0.0)),
+        ("pair", {}, lambda item: item.update(pair=list(item["pair"]))),
+        ("id", {}, lambda item: item.update(extra="added")),
+        ("id", {}, lambda item: item.pop("text")),
+        ("missing", {}, lambda item: item.update(text=item.pop("text"))),
+        ("id", {}, lambda item: item["tags"][1].update(k="edited")),
+        ("id", {}, lambda item: item.update(id=_Shown(item["id"]))),
+        ("id", {}, lambda item: item.update(text=bytearray(b"t"))),
+        ("id", {"raw": b"r"}, lambda item: item.update(raw=bytearray(b"r"))),
+        ("id", {}, _self_containing),
+        ("id", {}, lambda item: item.update(deep=_nested(40))),
+        ("id", {}, lambda item: _deepest(item["deep"]).__setitem__(0, 2)),
+    ],
+    ids=["int-float", "int-bool", "negative-zero", "tuple-list", "key-added", "key-removed", "key-order",
+         "nested", "str-subclass", "bytearray", "bytes-bytearray", "self-containing", "too-deep", "deep"],
+)
+def test_a_split_edited_in_place_after_its_values_were_kept_reads_like_a_fresh_split(
+    key: str, extra: dict[str, Any], edit: Any
+) -> None:
+    items = tuple(
+        {"id": f"id{index}", "pair": (index, "a"), "text": "t", "n": 1, "x": 0.0, "tags": ["x", {"k": index}],
+         "deep": [_nested(28)], **extra}
+        for index in range(20)
+    )
+    split, held_out = Split("dev", items, cluster_key=key), Split("held-out", ({"id": "h"},), cluster_key="id")
+    before = [_reads(split, held_out) for _ in range(3)][-1]
+
+    edit(items[1])
+
+    fresh = _reads(Split("dev", items, cluster_key=key), Split("held-out", ({"id": "h"},), cluster_key="id"))
+    assert _reads(split, held_out) == fresh != before

@@ -66,10 +66,10 @@ def deterministic_replay(evaluator: Any) -> PreflightCheck:
     return PreflightCheck("core: deterministic replay", check)
 
 
-def _kept(split: Any, name: str, compute: Callable[[], T], other: Any = None) -> T:
-    """Return ``compute()``, taken once for a ``Split`` (and ``other`` split) whose items cannot change in place."""
+def _kept(split: Any, name: str, compute: Callable[[], T], other: Any = None, *, plain: bool = True) -> T:
+    """Return ``compute()``, kept by a ``Split`` (and ``other`` split) while its items cannot have changed."""
     if isinstance(split, Split) and (other is None or isinstance(other, Split)):
-        return split._memo(name, compute, other)
+        return split._memo(name, compute, other, plain=plain)
     return compute()
 
 
@@ -81,7 +81,7 @@ def split_keys(split: Any) -> list[str]:
     """
     if split.cluster_key is None:
         return list(map(repr, split.items))
-    return list(_kept(split, "keys", lambda: _cluster_keys(split)))
+    return list(_kept(split, "keys", lambda: _cluster_keys(split), plain=False))
 
 
 def _cluster_keys(split: Any) -> list[str]:
