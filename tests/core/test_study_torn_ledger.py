@@ -143,3 +143,25 @@ def test_reading_line_by_line_refuses_what_reading_the_whole_file_refused(tmp_pa
     ledger_file.write_bytes(b"{oops\n" + lines[0] + b"\xff" + lines[1])
     with pytest.raises(UnicodeDecodeError, match=f"position {6 + len(lines[0])}: invalid start byte"):
         Ledger.open(ledger_file)
+
+
+def test_changing_what_a_cached_reopen_returned_cannot_change_the_next_reopen(tmp_path: Path) -> None:
+    ledger_file = tmp_path / "ledger.jsonl"
+    writer = Ledger.open(ledger_file)
+    writer.append("run", {"items": ["a", ["b"]], "info": {"k": 1}})
+    first = Ledger._reopen(ledger_file)
+    record = first.entries[0]
+    changes = [
+        lambda: record.update(seq=9),
+        lambda: record["payload"].pop("info"),
+        lambda: record["payload"]["info"].__setitem__("k", 2),
+        lambda: record["payload"]["items"].append("c"),
+        lambda: record["payload"]["items"][1].clear(),
+    ]
+    for change in changes:
+        with pytest.raises(TypeError, match="read-only"):
+            change()
+    first.entries.clear()
+    writer.append("run", {"note": "next"})
+    assert Ledger._reopen(ledger_file).entries == Ledger.open(ledger_file).entries
+    assert len(Ledger._reopen(ledger_file).entries) == 2
