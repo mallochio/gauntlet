@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import statistics
 from dataclasses import replace
@@ -207,6 +208,32 @@ def test_a_rung_writes_its_preflight_records_together_and_the_campaign_hears_onl
     assert batches == [{("preflight", "screen")}, {("preflight", "scale")}, {("preflight", "confirm")}]
     assert sum(map(len, stores)) == len(Ledger.open(result.ledger_path).entries)
     assert unheld == []
+
+
+def test_only_development_runs_and_explored_items_skip_their_fsync(tmp_path: Path) -> None:
+    """A held-out run, opening, gate, verdict, or campaign record is fsynced as written, so a power cut loses none."""
+    store, fsync, fsyncs, written = Ledger._store, os.fsync, [], set()
+
+    def recording_store(self: Ledger, line: str) -> None:
+        before = len(fsyncs)
+        store(self, line)
+        for record in map(json.loads, line.splitlines()):
+            payload = record["payload"]
+            written.add((record["event"], payload.get("rung", payload.get("use")), len(fsyncs) > before))
+
+    def counting_fsync(fd: int) -> None:
+        fsyncs.append(fd)
+        fsync(fd)
+
+    with patch.object(Ledger, "_store", recording_store), patch.object(os, "fsync", counting_fsync):
+        Campaign(tmp_path).explored(["x1", "x2"], by="error analysis")
+        result = run_study(_study(_honest), campaign=tmp_path)
+
+    unsynced = {(event, kind) for event, kind, synced in written if not synced}
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert unsynced == {("run", "screen"), ("run", "scale"), ("items", "explored")}
+    assert {"gate", "sealed_open", "verdict", "record", "opening", "registration"} <= {e for e, _, s in written if s}
+    assert ("run", "confirm", True) in written
 
 
 def test_a_record_other_than_preflight_is_on_disk_with_the_held_ones_before_append_returns(tmp_path: Path) -> None:
