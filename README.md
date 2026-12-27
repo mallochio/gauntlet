@@ -147,6 +147,10 @@ brief.promote(study, by="researcher 3")   # after its last dev rung passed: the 
 print(brief.sheet())                 # the plan, every variant, its reason, kill rule, effect by rung, and notes
 ```
 
+`brief.sheet()` is the full Markdown state for researchers and agents. `brief.review()` renders the
+generated HTML page for a person from the same record, and `brief.checkin(...)` records bounded agent
+commentary that the page shows even when stale; check-ins live in a separate `checkins.jsonl`.
+
 | The human lead fixes | Researchers invent |
 | --- | --- |
 | The question, the metric and its guards, the smallest effect that matters | Each variant of the treatment arm, including their own code passed in its settings |

@@ -16,6 +16,7 @@ The main public pieces are:
 
 * :mod:`gauntlet.brief` — a lead's frozen brief and the variants researchers try inside it.
 * :mod:`gauntlet.campaign` — every run for one question, its used items, and unconfirmed findings.
+* :mod:`gauntlet.review` — the generated HTML review view for a person and bounded check-in records.
 * :mod:`gauntlet.climb` — hill climbing toward the best metric, with one held-out check of the winner.
 * :mod:`gauntlet.referee` — an outside referee that keeps the held-out items until the confirm rung.
 * :mod:`gauntlet.spec` — frozen study specs, arms, splits, and hashing.
@@ -37,6 +38,7 @@ Nothing here depends on an LLM, NumPy, or an optional extra.
 
 from gauntlet.brief import Brief, Variant
 from gauntlet.campaign import Campaign
+from gauntlet.checkin import Ask, CheckIn
 from gauntlet.climb import Climb
 from gauntlet.climb_record import ClimbResult, ClimbTry
 from gauntlet.deciding import GauntletInternalError
@@ -81,9 +83,11 @@ from gauntlet.verdict import BriefHoldError, ClimbStoppedError, SpecChangedError
 
 __all__ = [
     "Arm",
+    "Ask",
     "Brief",
     "BriefHoldError",
     "Campaign",
+    "CheckIn",
     "Climb",
     "ClimbResult",
     "ClimbStoppedError",

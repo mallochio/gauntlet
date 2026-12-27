@@ -441,6 +441,41 @@ name of every preflight check, the rules the runner enforces, and the spec hash.
 writes nothing. Hand it to a reviewer, or to a coding agent in place of a hand-written Markdown
 spec; the rules it lists are the ones `run_study` enforces.
 
+## `study.review()`, `brief.review()`, and check-ins
+
+`study.sheet()` and `brief.sheet()` are the full agent-facing Markdown view. `study.review()` and
+`brief.review()` return a self-contained HTML page for a person: a generated bottom line, the task,
+what was done, what you need to understand, the latest agent check-in, next steps, boundaries, and
+technical details. It runs nothing and writes nothing. It is a deterministic projection of the spec,
+the campaign record (`campaign.jsonl`), every variant or study ledger, and the latest `CheckIn`; it
+reads real variants, rungs, verdicts, crashes, held-out openings, and cost units. Time and dollar
+spend are not recorded by Gauntlet, so the page says so rather than guessing. Pass `previous=` for a
+semantic diff of two drafts, `check_result=` for a dry-run report, and `campaign=` or `run_dir=` for a
+plain Study.
+
+A `CheckIn` is bounded agent-written commentary tied to one exact spec and a snapshot of every ledger
+in the campaign. It is stored apart from `campaign.jsonl`, in `checkins.jsonl` next to the campaign by
+default, or at `path=` (for example in the project's Git repository when the campaign lives on a
+shared volume). Writing one takes no campaign lock and leaves the campaign's hash chain untouched;
+the check-in file is itself hash-chained. `brief.checkin(...)` and `study.checkin(...)` append one and
+return it; `brief.checkins()` and `study.checkins()` read them oldest first. `CheckIn` and `Ask` are
+exported from `gauntlet`.
+
+Fields: `author`, `at` (UTC time, filled when empty), `spec_hash`, `ledgers` (the snapshot),
+`bottom_line`, `what_changed`, `what_it_means`, `asks`, and `records`. Each field is limited to 600
+characters. Each ask is an `Ask(question, options=..., blocks=...)` with at least one option and what
+the answer blocks. `records` lists the supporting ledger record ids, written as a path relative to the
+campaign and a sequence number, such as `campaign.jsonl#3` or `<run>/ledger.jsonl#12`. There are no
+separate `risks` or `recommendation` fields; put them in the narrative fields or asks.
+
+A check-in is shown even when it is stale. Staleness covers `campaign.jsonl` and every variant or
+study ledger in the campaign: the page says "written before the last N records" and puts the current
+generated facts above the agent's commentary, labelled as the agent's claim. Regenerate the check-in
+when it is stale. The commentary is not enforced: nothing checks that its text matches the ledger,
+and an ask is a record for a person, not a permission check. `expected_head=` on `checkin(...)` makes
+an append refuse when `checkins.jsonl` moved past the head the writer expected; with no expected head
+the call uses the head it read before building the check-in. Use one writer per campaign.
+
 ## `Brief`: a lead's frozen plan and researchers' variants
 
 `Brief(study, campaign, fixed={}, budget=None, breadth=1, drafted_by="", open="")` is one question
@@ -474,6 +509,9 @@ before any idea runs a later rung. `open` says in words what the open settings d
   development crashes (rung, seed, error, and cost charged), and notes. A fresh agent can resume from
   it alone. Compare a variant's effects across rungs before promoting it: a cheap rung can rank ideas
   differently from a costly one.
+- `brief.review()` renders the generated HTML review view for a person from the brief, its campaign,
+  its variant ledgers, and the latest check-in; `brief.checkin(...)` appends a bounded `CheckIn`
+  commentary record. See [`study.review()`, `brief.review()`, and check-ins](#studyreview-briefreview-and-check-ins).
 
 The statistics do not change: only the promoted variant opens the held-out data, once. A `Study`
 built without a brief keeps its spec hash, since `variant` enters the hash only when set.
@@ -1131,6 +1169,7 @@ simulations, the tests, and code that builds its own ledgers, and they may chang
 | Gates | `decide_gate`, `GateConfig`, `GateDecision`, `GateAction`, `EffectEstimate` |
 | Statistics | `paired_t_test`, `paired_bootstrap`, `cluster_bootstrap`, `analyze_sample`, `PairedSample`, `power_of_test`, `required_sample_size` |
 | Plan and checks | `check_study`, `split_disjointness_check` |
+| Review and check-ins | `CheckIn`, `Ask` |
 
 ## Construction errors and fixes
 
@@ -1214,6 +1253,11 @@ The constructor and the plan checks raise `ValueError` with a suggested fix. The
   imported inside a function changes silently unless you list it under `harness=`.
 - **The ledger stores `info`.** Do not put secrets or restricted data in `EvaluationResult.info`; it
   is written to disk.
+- **Check-ins are commentary.** A `CheckIn` is a bounded note tied to a spec and a snapshot of the
+  campaign and run ledgers, not evidence: nothing checks its text against the ledger, and asks are
+  not enforced. Staleness counts records added to the campaign and its variant or study ledgers; a
+  ledger that was cut back or replaced is reported as missing. Time and dollar spend are not recorded
+  by Gauntlet, so the review page shows cost units and says what is not recorded.
 - **A verdict is not a proof.** It is a decision under the declared model, data, and file hashes. It
   can be wrong if the assumptions are wrong, and it says nothing about whether the question was
   worth asking.
