@@ -200,12 +200,12 @@ def _climb_try_facts(begun: dict[str, Any], end: dict[str, Any] | None) -> list[
     """Return the score, outcome, and change facts for one climb try."""
     facts = [("Change", str(begun.get("change", "")))]
     if end is None:
-        facts += [("Development score", ""), ("Outcome", "running or cut off")]
+        facts += [("Score on practice data", ""), ("Outcome", "running or cut off")]
     elif end.get("score") is None:
-        facts += [("Development score", ""), ("Outcome", f"crashed: {end.get('problem', '')}")]
+        facts += [("Score on practice data", ""), ("Outcome", f"crashed: {end.get('problem', '')}")]
     else:
         score = f"{end['score']:.6g}"
-        facts += [("Development score", score), ("Outcome", "kept" if end.get("kept") else "not kept")]
+        facts += [("Score on practice data", score), ("Outcome", "kept" if end.get("kept") else "not kept")]
     return [(label, value) for label, value in facts if value]
 
 
@@ -218,7 +218,7 @@ def _climb_try_card(begun: dict[str, Any], end: dict[str, Any] | None, *, title:
     )
     return (
         f'<div class="variant"><p><b>{label}</b></p>'
-        f"<p><b>Reason</b> {inline(begun.get('reason', ''))}</p>"
+        f"<p><b>Reason:</b> {inline(begun.get('reason', ''))}</p>"
         f'<div class="facts">{cells}</div></div>'
     )
 
@@ -243,20 +243,24 @@ def _climb_tries_section(climb: Any, record: Any) -> list[str]:
 
 
 def _climb_result_section(record: Any) -> list[str]:
-    """Render the held-out comparison or what still stands between the climb and it."""
+    """Render the comparison on unseen data or what still stands between the climb and it."""
     result = record.result
-    lines = ["<h3>Held-out result</h3>"]
+    lines = ["<h3>Unseen data result</h3>"]
     if result is None:
         state = "Not opened yet." if record.winner is None else "Opened but not finished; call `finish()` again."
         lines.append(f"<p>{esc(state)}</p>")
     else:
-        spread = f"95% interval over seeds {result.ci_low:+.4g} to {result.ci_high:+.4g}"
-        if result.ci_low == result.ci_high:
-            spread = "every seed gave the same gain, so there is no interval"
+        same = result.ci_low == result.ci_high
+        spread = (
+            "the same gain on every repeat, so there is no range"
+            if same
+            else f"95% range {result.ci_low:+.4g} to {result.ci_high:+.4g}"
+        )
+        scope = "This covers variation between repeats" if same else "This range covers variation between repeats"
         lines.append(
-            f"<p><b>{esc(result.winner)}</b> scored {result.winner_score:.6g} and the start "
+            f"<p>On unseen data, <b>{esc(result.winner)}</b> scored {result.winner_score:.6g} and the start "
             f"{result.start_score:.6g}: gain {result.gain:+.4g}, where positive is better ({esc(spread)}). "
-            "This does not count the choice of held-out items.</p>"
+            f"{scope}, not the choice of unseen items.</p>"
         )
     crashes = [run for run in record.final_runs if run.get("score") is None]
     lines += [f'<p class="status fail">Crashed held-out run: {esc(run.get("problem", ""))}</p>' for run in crashes]
@@ -264,10 +268,10 @@ def _climb_result_section(record: Any) -> list[str]:
 
 
 def climb_what_done(climb: Any, record: Any) -> list[str]:
-    """Render the start, every try, and the held-out result for a climb."""
-    lines = ["<h2>What was done</h2>"]
+    """Render the start, every try, and the result on unseen data for a climb."""
+    lines = ["<h2>What was tried</h2>"]
     if not record.begun:
-        return lines + ['<p class="muted">No attempts yet.</p>']
+        return lines + ['<p class="muted">No tries yet.</p>']
     return (
         lines
         + _climb_start_section(climb, record)

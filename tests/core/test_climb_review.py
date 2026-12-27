@@ -24,15 +24,15 @@ def test_the_climb_review_shows_start_tries_crashes_runs_left_and_the_held_out_r
     assert "MemoryError: out of memory" in page
     assert "kept" in page.lower()
     assert "Runs left" in page
-    assert "too high because it was picked for being high" in page
+    assert "looks better than it really is" in page
     assert "not opened" in page.lower()
     result = climb.finish()
     assert result is not None
     Campaign(tmp_path).record_spend("job-1", dollars=1.5, seconds=120, source="compute-mcp")
     page = climb.review()
-    assert "Held-out result" in page
+    assert "Unseen data result" in page
     assert "gain" in page.lower() and "better" in page
-    assert "held-out result does not show a clear improvement" in page
+    assert "result does not show a clear improvement" in page
     assert "1.50 dollars" in page and "120 seconds" in page and "compute-mcp" in page
 
 
@@ -53,7 +53,8 @@ def test_climb_next_steps_with_no_tries_left_and_a_kept_try_says_to_finish(tmp_p
     assert _try(climb, "winner", 2.0).kept
     page = climb.review()
     assert "No try beat the start" not in page
-    assert "Call <code>climb.finish()</code>" in page and "asking the person who owns the question" in page
+    assert "Decision needed" in page and "Ask the person who owns the question" in page
+    assert "climb.finish()" in page
 
 
 def test_climb_checkins_are_stored_and_tied_to_the_climb(tmp_path: Path) -> None:

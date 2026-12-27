@@ -1,0 +1,107 @@
+"""Climb splits plain items itself, keeps related and used items on one side, and renders a plain page."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from gauntlet import Arm, Campaign, Climb, RunContext, Split, Splits
+
+
+def _score(candidate: dict[str, Any], context: RunContext) -> dict[str, float]:
+    """Return the candidate's value as the score, plus a small seed offset."""
+    return {"score": float(candidate.get("value", 0.0)) + 0.1 * context.seed}
+
+
+def _items(docs: int, rows: int = 2) -> tuple[dict[str, Any], ...]:
+    """Return plain row items grouped by document id."""
+    return tuple({"doc": f"d{index // rows}", "row": index} for index in range(docs * rows))
+
+
+def test_plain_items_split_repeatably_with_related_rows_on_one_side(tmp_path: Path) -> None:
+    items = _items(10, 3)
+    root = tmp_path / "campaign"
+    first = Climb(score=_score, items=items, group_key="doc", budget=12, campaign=root)
+    again = Climb(score=_score, items=items, group_key="doc", budget=12, campaign=root)
+    assert first.splits == again.splits
+    dev_docs = {item["doc"] for item in first.splits.dev.items}
+    held_docs = {item["doc"] for item in first.splits.held_out.items}
+    assert dev_docs and held_docs and dev_docs.isdisjoint(held_docs)
+    assert dev_docs | held_docs == {item["doc"] for item in items}
+    assert len(held_docs) == 2
+    assert first.splits.dev.cluster_key == "doc" and first.splits.held_out.cluster_key == "doc"
+    assert first.attempt(Arm("a", {"value": 2.0}), reason="it may help").kept
+    with Campaign(root)._record() as record:
+        settings = record.events("climb")[0]["payload"]["settings"]
+        assert settings["splits"] == first._settings()["splits"]
+        used = [entry for entry in record.events("items") if entry["payload"]["use"].startswith("ran on")]
+        assert len(used[0]["payload"]["items"]) == first.splits.dev.size
+
+
+def test_items_explored_or_used_in_the_campaign_are_not_held_out(tmp_path: Path) -> None:
+    items = _items(5, 2)
+    root = tmp_path / "campaign"
+    Campaign(root).explored([item for item in items if item["doc"] != "d4"], by="agent")
+    climb = Climb(score=_score, items=items, group_key="doc", budget=12, campaign=root)
+    assert {item["doc"] for item in climb.splits.held_out.items} == {"d4"}
+    assert {item["doc"] for item in climb.splits.dev.items} == {"d0", "d1", "d2", "d3"}
+    full = tmp_path / "full"
+    Campaign(full).explored(items, by="agent")
+    with pytest.raises(ValueError, match="already been used or explored"):
+        Climb(score=_score, items=items, group_key="doc", budget=12, campaign=full)
+
+
+def test_items_used_by_an_earlier_climb_are_not_held_out(tmp_path: Path) -> None:
+    items = _items(4, 2)
+    root = tmp_path / "campaign"
+    old = Climb(
+        score=_score,
+        items=None,
+        splits=Splits(
+            dev=Split("dev", tuple(item for item in items if item["doc"] != "d3"), "doc"),
+            held_out=Split("held-out", tuple(item for item in items if item["doc"] == "d3"), "doc"),
+        ),
+        start=Arm("start", {"value": 0.0}),
+        budget=12,
+        campaign=root,
+    )
+    assert old.attempt(Arm("a", {"value": 1.0}), reason="use the development rows").kept
+    climb = Climb(score=_score, items=items, group_key="doc", budget=12, campaign=root)
+    assert {item["doc"] for item in climb.splits.held_out.items} == {"d3"}
+
+
+def test_items_that_cannot_split_safely_say_why(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="at least two groups"):
+        Climb(score=_score, items=_items(1, 3), group_key="doc", budget=12, campaign=tmp_path / "one")
+    with pytest.raises(ValueError, match="no 'doc' field"):
+        Climb(score=_score, items=({"row": 1}, {"row": 2}), group_key="doc", budget=12, campaign=tmp_path / "two")
+    with pytest.raises(ValueError, match="at least two items"):
+        Climb(score=_score, items=(), budget=12, campaign=tmp_path / "three")
+
+
+def test_a_minimal_climb_goes_from_score_items_and_budget_to_a_readable_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    climb = Climb(score=_score, items=tuple(range(10)), budget=20)
+    assert climb.name == "climb" and climb.metric == "score" and climb.direction == "higher"
+    assert climb.campaign == Path("runs/climb")
+    assert climb.start == Arm("start", {})
+    assert climb.attempt(Arm("change", {"value": 10.0}), reason="a higher value is better").kept
+    assert climb.finish() is not None
+    page = climb.review()
+    for text in (
+        "Goal",
+        "What was tried",
+        "Best so far on practice data",
+        "Unseen data result",
+        "On unseen data",
+        "Cost",
+        "Next step",
+        "Technical details",
+    ):
+        assert text in page
+    assert page.index("Spec hash") > page.index("<details>")
+    assert page.index("Seeds per try") > page.index("<details>")

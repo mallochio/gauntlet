@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from gauntlet.checkin import CheckIn
 from gauntlet.fingerprint import canonical_json
 from gauntlet.progress import BriefProgress, StudyProgress
-from gauntlet.review_html import esc, inline, is_brief, num, short, table
+from gauntlet.review_html import esc, inline, is_brief, num, plain_candidate, short, table
 from gauntlet.review_progress import climb_runs_left
 
 if TYPE_CHECKING:
@@ -159,8 +159,7 @@ def _checkin_header(checkin: CheckIn, problem: str | None) -> list[str]:
     """Render a check-in's heading, author, time, spec, and staleness warning."""
     lines = [
         "<h2>Agent check-in (agent's claim)</h2>",
-        f'<p class="muted">Written by {esc(checkin.author)} at {esc(checkin.at)} for spec '
-        f"<code>{esc(checkin.spec_hash[:12])}</code></p>",
+        f'<p class="muted">Written by {esc(checkin.author)} at {esc(checkin.at[:16].replace("T", " "))} UTC</p>',
     ]
     if problem is not None:
         lines.append(
@@ -207,70 +206,71 @@ def checkin_section(
     return [*_checkin_header(checkin, problem), *_checkin_fields(checkin), *_checkin_asks(checkin)]
 
 
+def _climb_goal(climb: Any) -> str:
+    """Return the climb's plain-language goal, or one derived from its metric."""
+    if climb.goal:
+        return climb.goal
+    verb = "Raise" if climb.direction == "higher" else "Lower"
+    return f"{verb} {climb.metric}"
+
+
 def climb_header(climb: Any) -> list[str]:
-    """Render the climb name, metric, direction, and settings hash."""
-    margin = f" by more than {num(climb.margin)}" if climb.margin else ""
-    return [
-        f"<h1>{esc(climb.name)}</h1>",
-        f"<p>Climb toward the best <b>{esc(climb.metric)}</b> ({esc(climb.direction)} is better), "
-        f"seeds per try {esc(climb.seeds)}{esc(margin)}.</p>",
-        f'<p><span class="pill">Climb</span> <span class="muted">Spec hash '
-        f"<code>{esc(climb.spec_hash()[:12])}</code></span></p>",
-    ]
+    """Render the climb name and plain-language goal."""
+    return [f"<h1>{esc(climb.name)}</h1>", f"<p><b>Goal</b> {inline(_climb_goal(climb))}</p>"]
 
 
 def climb_task(climb: Any) -> list[str]:
-    """Render the climb's splits and starting point."""
+    """Render the climb's data and starting point in plain words."""
     dev, held_out = climb.splits.dev, climb.splits.held_out
     start = climb.start
     return [
         "<h2>The task</h2>",
-        f"<p><b>Data</b> development <code>{esc(dev.name)}</code> ({dev.size} items); held-out "
-        f"<code>{esc(held_out.name)}</code> ({held_out.size} items), opened once by <code>finish()</code>.</p>",
-        f"<p><b>Start</b> <code>{esc(start.name)}</code>: {inline(start.change or repr(start.candidate))}</p>",
+        f"<p><b>Data</b> {dev.size} items for trying changes; {held_out.size} items are set aside as unseen "
+        "data for the final check. The unseen data is opened once, only when the person says yes.</p>",
+        "<p><b>Starting point</b>"
+        + (f" <code>{esc(start.name)}</code>:" if start.name != "start" else ":")
+        + f" {inline(start.change or plain_candidate(start.candidate))}</p>",
     ]
 
 
 def climb_understand(climb: Any) -> list[str]:
-    """Render the climb's scoring facts and the warning about the best development score."""
-    items = [
-        ("Metric", f"{climb.metric}; {climb.direction} is better"),
-        ("Seeds per try", str(climb.seeds)),
-        ("Margin", num(climb.margin)),
-        ("Final seeds", str(climb.final_seeds)),
-        ("Budget", f"{climb.budget} scoring runs"),
-    ]
-    cells = "".join(f'<div class="fact"><b>{esc(label)}</b>{esc(value)}</div>' for label, value in items)
+    """Render the warning about the best score on practice data."""
+    del climb
     return [
-        "<h2>What you need to understand</h2>",
-        f'<div class="facts">{cells}</div>',
-        "<p><b>Development scores only choose what to keep.</b> The best one is too high because it was picked "
-        "for being high, and a kept change is not evidence that the change works. Report the held-out result.</p>",
+        "<h2>What this means</h2>",
+        "<p>The best score on practice data looks better than it really is, because we chose the change that "
+        "scored highest on that data. Only the result on unseen data shows whether the change works.</p>",
     ]
 
 
 def climb_boundaries(climb: Any, record: Any, spend: list[dict[str, Any]] | None = None) -> list[str]:
-    """Render the climb's scoring-run budget, held-out status, and recorded spend."""
+    """Render the climb's scoring-run cost, unseen-data status, and recorded spend."""
     opened = record.winner is not None or bool(record.final_runs) or record.result is not None
     items = [
-        ("Budget", f"{climb.budget} scoring runs"),
-        ("Runs used", f"{record.spent} scoring runs"),
-        ("Runs left", f"{climb_runs_left(climb, record)} for tries"),
-        ("Held back", f"{climb.reserve} for finish()"),
-        ("Held-out", "opened" if opened else "not opened"),
+        ("All runs used", f"{record.spent} of {climb.budget}"),
+        ("Runs left for tries", str(climb_runs_left(climb, record))),
+        ("Final check", f"{climb.reserve} scoring runs {'used' if opened else 'saved'}"),
+        ("Unseen data", "opened" if opened else "not opened"),
         *spend_facts(spend or []),
     ]
     cells = "".join(f'<div class="fact"><b>{esc(label)}</b>{esc(value)}</div>' for label, value in items)
-    return ["<h2>Boundaries</h2>", f'<div class="facts">{cells}</div>']
+    return ["<h2>Cost</h2>", f'<div class="facts">{cells}</div>']
 
 
 def climb_details(climb: Any) -> list[str]:
-    """Render the climb's settings hash and harness files in a closed details block."""
+    """Render the climb's hashes, internal settings, and tracked files in a closed details block."""
+    dev, held_out = climb.splits.dev, climb.splits.held_out
     files = sorted([str(item) for item in climb.harness] + [str(item) for item in climb.open_files])
-    lines = [
-        "<details><summary>Technical details</summary>",
-        f"<p>Spec hash <code>{esc(climb.spec_hash())}</code></p>",
-        f"<p>Harness files <code>{esc(short(files, 400))}</code></p>",
-        "</details>",
+    facts = [
+        ("Spec hash", climb.spec_hash()),
+        ("Metric", f"{climb.metric}; {climb.direction} is better"),
+        ("Seeds per try", str(climb.seeds)),
+        ("Margin", num(climb.margin)),
+        ("Final seeds", str(climb.final_seeds)),
+        ("Splits", f"{dev.name} ({dev.size}) / {held_out.name} ({held_out.size})"),
+        ("Split fingerprints", f"{dev.fingerprint} / {held_out.fingerprint}"),
+        ("Harness files", short(files, 400)),
     ]
-    return lines
+    lines = ["<details><summary>Technical details</summary>"]
+    lines += [f"<p>{esc(label)} <code>{esc(value)}</code></p>" for label, value in facts]
+    return lines + ["</details>"]

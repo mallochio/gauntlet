@@ -463,9 +463,10 @@ study ledger, and the latest `CheckIn`; it reads real variants, rungs, verdicts,
 openings, and cost units. Recorded job dollars and duration come from `Campaign.record_spend` and are
 shown with their sources, separate from cost units; otherwise the page says they are not recorded.
 Pass `previous=` for a semantic diff of two drafts, `check_result=` for a dry-run report, and
-`campaign=` or `run_dir=` for a plain Study. A Climb page shows the start, tries with reasons and
-scores, kept or not, crashes, runs left, and the held-out result, and says the best development score
-is too high because it was picked for being high.
+`campaign=` or `run_dir=` for a plain Study. A Climb page is written for a person who has never used
+Gauntlet: the goal, what was tried, the best result so far on practice data, whether it held up on
+unseen data, the cost, and the one decision needed, with hashes and internal settings under Technical
+details. It says the best practice score is too high because it was picked for being high.
 
 A `CheckIn` is bounded agent-written commentary tied to one exact spec and a snapshot of every ledger
 in the campaign. It is stored apart from `campaign.jsonl`, in `checkins.jsonl` next to the campaign by
@@ -543,14 +544,25 @@ built without a brief keeps its spec hash, since `variant` enters the hash only 
 
 ## `Climb`: raise a metric within a budget
 
-`Climb(name, metric, score, splits, start, budget, campaign, direction="higher", seeds=1, margin=0.0,
-final_seeds=5, workers=1, harness=(), open_files=())` tries changes one after another. All arguments are keywords.
-`score(candidate, context)` has the same form as a Study's evaluator. `context.rung.label` is `"climb"` for a try
-and `"final"` for the held-out comparison, `context.rung.examples` is the split's size, and
-`context.rung.seeds` has no meaning. `harness` lists extra files to hash, such as data or config files, like a
-Study's `harness=`. `open_files` names existing files, such as a training script, whose in-place edits are
-refused mid-climb; to try a new version, put it in a new file and name that file and its SHA-256 in the
-candidate. The list is frozen with the other settings.
+`Climb(score, budget, items=None, group_key=None, splits=None, name="climb", metric="score",
+start=Arm("start", {}), campaign=None, direction="higher", seeds=1, margin=0.0, final_seeds=5, workers=1,
+harness=(), open_files=(), goal="")` tries changes one after another. All arguments are keywords. Give
+`items=` or `splits=`, not both. `score(candidate, context)` has the same form as a Study's evaluator.
+`context.rung.label` is `"climb"` for a try and `"final"` for the held-out comparison,
+`context.rung.examples` is the split's size, and `context.rung.seeds` has no meaning. `harness` lists extra
+files to hash, such as data or config files, like a Study's `harness=`. `open_files` names existing files,
+such as a training script, whose in-place edits are refused mid-climb; to try a new version, put it in a new
+file and name that file and its SHA-256 in the candidate. The list is frozen with the other settings.
+`goal` is an optional plain sentence for the person's page; when omitted, the page derives one from `metric`
+and `direction`. `campaign` defaults to `runs/<name>`, and `start` defaults to an empty candidate.
+
+**Plain items.** With `items=`, Climb sets aside the held-out part itself. It keeps about 20% of groups
+(one group minimum) as held-out, chosen by a stable hash of each group, so the same items give the same
+split and the split is recorded in the frozen settings and item hashes. Use `group_key=` when items are
+rows that share a field or attribute, such as a document id: every item in one group stays on the same
+side. A group with any item already used or explored in the campaign stays in development and cannot be
+held out. If there are fewer than two groups, a `group_key` is missing, or no unused group is left, Climb
+raises `ValueError` saying why. Pass `splits=` for a custom split.
 
 - `climb.attempt(arm, reason=...)` scores one candidate on the development split and returns a `ClimbTry`
   with `score`, `kept`, and `problem`. The first attempt also scores the start. A try is kept when its mean
@@ -561,10 +573,11 @@ candidate. The list is frozen with the other settings.
   seeds, which does not count the choice of held-out items. It returns `None`, and leaves the held-out split closed, while no try has
   beaten the start. After it opens the split, the climb takes no new tries.
 - `climb.remaining` is how many more tries fit in the budget. `climb.sheet()` renders the climb as Markdown.
-- `climb.review()` renders the generated HTML page for a person with the start, tries, reasons, scores,
-  kept or not, crashes, runs left, held-out result, and recorded spend, and states that the best
-  development score is too high because it was picked for being high. `climb.checkin(...)` and
-  `climb.checkins()` use the same bounded sidecar as a Brief, tied to `climb.spec_hash()`.
+- `climb.review()` renders a page for a person who has never used Gauntlet: the goal, what was tried,
+  the best result so far on practice data, whether it held up on unseen data, the cost, and the one
+  decision needed. Hashes, seed settings, split names and fingerprints, and tracked files are under
+  Technical details. `climb.checkin(...)` and `climb.checkins()` use the same bounded sidecar as a Brief,
+  tied to `climb.spec_hash()`.
 - `workers` above 1 calls `score` for up to that many seeds of one try, or of `finish`'s held-out runs, at
   once in threads, under the [`workers=` rules](#parallel-evaluator-calls-workers): `score` must be
   thread-safe, and the campaign record gets the same entries with the same bytes as with one worker. Tries
@@ -581,8 +594,8 @@ try cut off by a kill counts all its seeds. If a held-out run crashes, `finish` 
 `ClimbStoppedError`; call it again and it makes only the missing runs, past the budget if it must. Return a
 capped loss if divergence should count as a bad score instead of a crash.
 
-**What is frozen.** The first attempt freezes every argument except `campaign` and `workers`. A later change raises
-`SpecChangedError`. It also freezes the SHA-256 of every project module that `score` reaches through its
+**What is frozen.** The first attempt freezes every argument except `campaign` and `workers`, including
+`goal` when set. A later change raises `SpecChangedError`. It also freezes the SHA-256 of every project module that `score` reaches through its
 globals, of every file listed under `harness=` (a list of relative paths, or a mapping of path to pinned
 SHA-256), and of every file in `open_files`. An edit to a scoring module, `harness=` file, or `open_files`
 file is refused with a message naming the changed file, even if the try declares the new hash. `attempt` and `finish`

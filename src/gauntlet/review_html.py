@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from html import escape
 from typing import Any
 
@@ -53,6 +54,15 @@ def inline(value: Any) -> str:
 def num(value: float) -> str:
     """Render a number without a trailing ``.0``."""
     return f"{value:g}"
+
+
+def plain_candidate(candidate: Any) -> str:
+    """Return a plain description of a candidate mapping, or the current setup when empty."""
+    if isinstance(candidate, Mapping):
+        if not candidate:
+            return "the current setup"
+        return ", ".join(f"{key}={value}" for key, value in candidate.items())
+    return repr(candidate)
 
 
 def short(value: Any, limit: int = 160) -> str:

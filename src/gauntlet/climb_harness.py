@@ -97,6 +97,8 @@ def climb_settings(climb: Climb, *, strict: bool = True) -> dict[str, Any]:
         "margin": float(climb.margin),
         "final_seeds": climb.final_seeds,
     }
+    if climb.goal:
+        settings["goal"] = climb.goal
     hashed: dict[str, Any] = {key: sha(value) for key, value in settings.items()}
     files, open_labels, shared = layout(climb)
     hashed["harness"] = {
