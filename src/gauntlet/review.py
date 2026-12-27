@@ -213,7 +213,7 @@ def _climb_next_steps(climb: Any, record: Any) -> list[str]:
     elif any(isinstance(entry.get("harness"), dict) and entry["harness"] for entry in record.begun):
         steps = [
             "An earlier try changed an open file during this climb, so this climb cannot be finished. "
-            "Keep each script version in its own file, name it and its SHA-256 in the candidate, "
+            "Put the new version in a new file, name that file and its SHA-256 in the candidate, "
             "and start a new climb."
         ]
     elif record.winner is not None:

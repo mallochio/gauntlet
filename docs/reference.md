@@ -548,8 +548,9 @@ final_seeds=5, workers=1, harness=(), open_files=())` tries changes one after an
 `score(candidate, context)` has the same form as a Study's evaluator. `context.rung.label` is `"climb"` for a try
 and `"final"` for the held-out comparison, `context.rung.examples` is the split's size, and
 `context.rung.seeds` has no meaning. `harness` lists extra files to hash, such as data or config files, like a
-Study's `harness=`. `open_files` names files, such as training scripts, that a try chooses between by naming
-one of them and its SHA-256 in the candidate; the list is frozen with the other settings.
+Study's `harness=`. `open_files` names existing files, such as a training script, whose in-place edits are
+refused mid-climb; to try a new version, put it in a new file and name that file and its SHA-256 in the
+candidate. The list is frozen with the other settings.
 
 - `climb.attempt(arm, reason=...)` scores one candidate on the development split and returns a `ClimbTry`
   with `score`, `kept`, and `problem`. The first attempt also scores the start. A try is kept when its mean
@@ -594,16 +595,18 @@ share it. A climb recorded by an earlier version without harness hashes stays re
 retroactively checked. A new `name` starts a new climb with a new budget.
 
 **Candidates.** Use plain JSON values or functions. `finish` rebuilds a JSON winner from the record; for any
-other candidate, call `attempt` with it first in that process. To try a different training script, keep
-each version in its own file, list them in `open_files`, and name the chosen file and its SHA-256 in the
-candidate. For example `Arm("slower", {"lr": 0.1, "train_file": "scripts/train_b.py", "train_sha": "..."})`.
-Changing an `open_files` file in place during a climb raises `SpecChangedError` before the try reserves
-runs, naming the file; restore it or start a new climb. A climb recorded by an earlier version may have
-accepted an open-file change; `finish()` refuses it before opening held-out data, and its review page says
-it cannot be finished, because it will not swap or restore files and the start and winner must be scored
-with the code they used. The first attempt freezes the open-file hashes on disk at that moment, so an edit
-made before the first attempt is part of the frozen start and every try; restore the original before the
-first attempt if the start should use it.
+other candidate, call `attempt` with it first in that process. To try a different training script, put the
+new version in a new file, name that file and its SHA-256 in the candidate, and have `score` check that
+hash; this works in the same climb even when the new file is not in `open_files`. For example
+`Arm("slower", {"lr": 0.1, "train_file": "scripts/train_b.py", "train_sha": "..."})`. Changing an
+`open_files` file in place during a climb raises `SpecChangedError` before the try reserves runs, naming the
+file; restore it, put the new version in a new file, name that file and its SHA-256 in the candidate, and
+carry on in the same climb. Only a climb recorded by an earlier version that accepted an in-place edit needs
+a new climb: `finish()` refuses it before opening held-out data, and its review page says it cannot be
+finished, because it will not swap or restore files and the start and winner must be scored with the code
+they used. The first attempt freezes the open-file hashes on disk at that moment, so an edit made before the
+first attempt is part of the frozen start and every try; restore the original before the first attempt if
+the start should use it.
 
 **Seeds and margin.** In a simulation (not kept in this repository) with a fixed number of runs and no shortage of ideas, one seed with no
 margin ended higher than three seeds with a margin, although more than half of the changes it kept did

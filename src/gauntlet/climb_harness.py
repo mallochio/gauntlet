@@ -26,8 +26,9 @@ _FROZEN = (
 )
 _OPEN = (
     "climb {name!r} already runs with different open file(s): {files}, so nothing was run. "
-    "Restore them, or keep each script version in its own file, name it and its SHA-256 in the candidate, "
-    "and start a climb with a new name"
+    "Restore them, put the new version in a new file, name that file and its SHA-256 in the candidate, "
+    "and carry on in the same climb; your score must check that hash. "
+    "Only a climb that already accepted an in-place edit needs a new climb"
 )
 
 
@@ -249,6 +250,6 @@ def refuse_open_changes(climb: Climb, state: ClimbRecord) -> None:
         return
     raise ClimbStoppedError(
         f"climb {climb.name!r} changed open file(s) {', '.join(changed)} during the climb, so finish() "
-        "will not open held-out data. Keep each script version in its own file, name it and its SHA-256 "
+        "will not open held-out data. Put the new version in a new file, name that file and its SHA-256 "
         "in the candidate, and start a new climb."
     )

@@ -102,7 +102,7 @@ def test_a_declared_open_file_change_is_refused_and_uses_no_budget(
     original = train.read_bytes()
     train.write_text("def train(value):\n    return 2 * value\n")
     second_hash = _sha(train)
-    with pytest.raises(SpecChangedError, match=r"Restore.*own file.*candidate"):
+    with pytest.raises(SpecChangedError, match=r"Restore.*new file.*candidate"):
         climb.attempt(Arm("b", {"value": 2.0, "train_sha": second_hash}), reason="double the training")
     with Campaign(tmp_path)._record() as ledger:
         assert [entry["payload"]["name"] for entry in ledger.events("climb_try_started")] == ["start", "a"]
@@ -152,7 +152,7 @@ def test_an_older_accepted_open_change_blocks_finish_and_warns_on_the_page(
                 "harness": {str(relative): _sha(train)},
             },
         )
-    with pytest.raises(ClimbStoppedError, match="own file.*candidate"):
+    with pytest.raises(ClimbStoppedError, match="new file.*candidate"):
         climb.finish()
     page = climb.review()
     assert "cannot be finished" in page
@@ -162,15 +162,13 @@ def test_an_older_accepted_open_change_blocks_finish_and_warns_on_the_page(
         assert ledger.events("opening_started") == []
 
 
-def test_separate_script_files_named_in_the_candidate_work_through_finish(
+def test_a_new_script_created_mid_climb_works_through_finish_and_a_bad_hash_crashes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     folder = tmp_path / "scripts"
     folder.mkdir()
     first = folder / "train_a.py"
-    second = folder / "train_b.py"
     first.write_text("def train(value):\n    return value\n")
-    second.write_text("def train(value):\n    return 2 * value\n")
     monkeypatch.chdir(tmp_path)
 
     def score(candidate: dict[str, Any], context: Any) -> dict[str, float]:
@@ -182,9 +180,14 @@ def test_separate_script_files_named_in_the_candidate_work_through_finish(
         return {"loss": namespace["train"](candidate["value"])}
 
     start = Arm("start", {"value": 1.0, "train_file": "scripts/train_a.py", "train_sha": _sha(first)})
-    climb = _climb(tmp_path, score, start=start, open_files=["scripts/train_a.py", "scripts/train_b.py"])
+    climb = _climb(tmp_path, score, start=start, open_files=["scripts/train_a.py"])
+    second = folder / "train_b.py"
+    second.write_text("def train(value):\n    return 2 * value\n")
+    bad = Arm("bad", {"value": 2.0, "train_file": "scripts/train_b.py", "train_sha": "0" * 64})
+    crashed = climb.attempt(bad, reason="wrong hash")
+    assert crashed.score is None and "script hash mismatch" in crashed.problem
     winner = Arm("b", {"value": 2.0, "train_file": "scripts/train_b.py", "train_sha": _sha(second)})
-    assert climb.attempt(winner, reason="second script").kept
+    assert climb.attempt(winner, reason="new script").kept
     result = climb.finish()
     assert result is not None and result.winner == "b"
 
