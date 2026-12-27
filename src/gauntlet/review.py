@@ -14,7 +14,7 @@ from gauntlet.checkin import CheckIn
 from gauntlet.checkin_state import spend_records
 from gauntlet.progress import BriefProgress, StudyProgress, brief_progress, study_progress
 from gauntlet.review_diff import diff_rows, diff_section
-from gauntlet.review_html import STYLE, esc, inline, is_brief, is_climb, study_of
+from gauntlet.review_html import STYLE, esc, inline, is_brief, is_climb, study_of, unseen_line
 from gauntlet.review_progress import climb_runs_left, climb_what_done, what_done
 from gauntlet.review_sections import (
     boundaries,
@@ -182,57 +182,48 @@ def _task_section(plan: Any, study: Any, previous: Any | None) -> list[str]:
 
 
 def _climb_bottom_line(climb: Any, record: Any) -> str:
-    """Return a one-sentence generated bottom line for a climb."""
+    """Return a one-sentence generated bottom line for a climb in plain words."""
     if not record.begun:
-        lead = "Climb ready; no tries have run yet."
+        lead = "No tries yet. The first try scores the starting point and one change."
     else:
-        parts = [f"{record.spent} of {climb.budget} scoring runs used", f"{climb_runs_left(climb, record)} tries left"]
+        parts = []
         if record.best is not None:
-            parts.append(f"best development score {record.best.score:.6g} ({record.best.name})")
-        if record.winner is not None:
-            parts.append(f"{record.winner} opened held-out data")
-        if record.result is not None:
-            if record.result.ci_low <= 0 <= record.result.ci_high:
-                parts.append("held-out result does not show a clear improvement")
-            else:
-                parts.append(f"gain {record.result.gain:+.4g}")
+            parts.append(f"Best so far on practice data: {record.best.score:.6g} ({record.best.name})")
+        parts.append(unseen_line(climb, record))
+        parts.append(f"Cost: {record.spent} of {climb.budget} scoring runs used")
         crashes = sum(1 for entry in record.tries if entry.score is None)
         if crashes:
             parts.append(f"{crashes} crashed")
-        lead = "Climb: " + "; ".join(parts) + "."
+        lead = ". ".join(parts) + "."
     return f"<p><b>Bottom line</b> {inline(lead)}</p>"
 
 
 def _climb_next_steps(climb: Any, record: Any) -> list[str]:
-    """Render the next step for a climb from its record."""
+    """Render the one decision needed, or the next automatic step, for a climb."""
     left = climb_runs_left(climb, record)
     if not record.begun:
-        steps = ["Score the start and the first try with `climb.attempt(Arm(...), reason=...)`."]
+        step = "No decision yet: the first try will score the starting point and one change."
     elif record.result is not None:
-        steps = ["Report the held-out result; start a new climb for a new question."]
+        step = "No decision needed: the result on unseen data is ready to report."
     elif any(isinstance(entry.get("harness"), dict) and entry["harness"] for entry in record.begun):
-        steps = [
-            "An earlier try changed an open file during this climb, so this climb cannot be finished. "
-            "Put the new version in a new file, name that file and its SHA-256 in the candidate, "
-            "and start a new climb."
-        ]
+        step = (
+            "No decision needed here: an earlier try changed an open file during this climb, so this climb "
+            "cannot be finished. Start a new climb with the new script in its own file."
+        )
     elif record.winner is not None:
-        steps = ["Call `climb.finish()` to score the start and the winner on held-out data once."]
+        step = "No decision needed: the final check was interrupted and needs to be run again to finish."
     elif record.ended and record.ended[-1].get("score") is None:
-        steps = ["Fix the crashed try and attempt the same name again."]
+        step = "No decision needed: fix the crashed try and try again."
     elif left > 0:
-        steps = [
-            f"Attempt another change; {left} tries fit the remaining budget, or call `climb.finish()` "
-            "once a try beats the start."
-        ]
+        step = f"No decision needed yet: {left} more tries fit the budget. Keep trying changes."
     elif record.best is not None and record.best.name != climb.start.name:
-        steps = [
-            "Call `climb.finish()` to score the start and the winner on held-out data once, "
-            "after asking the person who owns the question."
-        ]
+        step = (
+            "Decision needed: the budget for tries is spent and a change beats the start. Run the final "
+            "check on the unseen data now? Yes or no. It can only be done once."
+        )
     else:
-        steps = ["No try beat the start, so `finish()` leaves held-out data closed; report that or start a new climb."]
-    return ["<h2>Next steps</h2>", *(f"<p>{inline(step)}</p>" for step in steps)]
+        step = "No decision needed: no change beat the start, so the unseen data stays closed."
+    return ["<h2>Next step</h2>", f"<p>{inline(step)}</p>"]
 
 
 def render_climb_review(
@@ -251,11 +242,11 @@ def render_climb_review(
         *climb_header(climb),
         *warning_lines,
         _climb_bottom_line(climb, record),
+        *_climb_next_steps(climb, record),
         *climb_task(climb),
         *climb_what_done(climb, record),
         *climb_understand(climb),
         *checkin_section(climb, checkin, None, None),
-        *_climb_next_steps(climb, record),
         *climb_boundaries(climb, record, spend),
         *climb_details(climb),
     ]

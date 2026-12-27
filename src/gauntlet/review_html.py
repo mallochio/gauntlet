@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from html import escape
 from typing import Any
 
@@ -55,6 +56,15 @@ def num(value: float) -> str:
     return f"{value:g}"
 
 
+def plain_candidate(candidate: Any) -> str:
+    """Return a plain description of a candidate mapping, or the current setup when empty."""
+    if isinstance(candidate, Mapping):
+        if not candidate:
+            return "the current setup"
+        return ", ".join(f"{key}={value}" for key, value in candidate.items())
+    return repr(candidate)
+
+
 def short(value: Any, limit: int = 160) -> str:
     """Return a compact display value, shortened with an ellipsis when long."""
     text = value if isinstance(value, str) else repr(value)
@@ -104,3 +114,42 @@ def is_climb(plan: Any) -> bool:
 def study_of(plan: Any) -> Any:
     """Return the Study behind a Study or Brief."""
     return plan.study if is_brief(plan) else plan
+
+
+def _unseen_label(climb: Any, record: Any) -> str:
+    """Return the number of unseen items, or groups when group_key is set, in plain words."""
+    held = climb.splits.held_out
+    if climb.group_key is None:
+        count, noun = held.size, "item"
+    else:
+        keys = {
+            str(item[climb.group_key])
+            if isinstance(item, Mapping) and climb.group_key in item
+            else str(getattr(item, climb.group_key, item))
+            for item in held.items
+        }
+        count, noun = len(keys), "group"
+    return f"{count} unseen {noun}{'' if count == 1 else 's'}"
+
+
+def flat_range(result: Any) -> bool:
+    """Return whether a confidence range is negligible next to the size of the scores."""
+    scale = max(abs(result.start_score), abs(result.winner_score), abs(result.gain), 1e-12)
+    return abs(result.ci_high - result.ci_low) <= scale * 1e-9
+
+
+def unseen_line(climb: Any, record: Any) -> str:
+    """Return the plain status of the climb's result on unseen data."""
+    size = _unseen_label(climb, record)
+    if record.result is None:
+        if record.winner is not None:
+            return f"Unseen data is opened but the result is not finished ({size})"
+        return f"Unseen data is not opened yet ({size})"
+    if record.result.ci_low <= 0 <= record.result.ci_high:
+        return f"On unseen data ({size}), the result does not show a clear improvement"
+    if flat_range(record.result):
+        return (
+            f"On unseen data ({size}), the gain is {record.result.gain:+.4g}, but the repeats gave the same score, "
+            "so they cannot show how certain the gain is"
+        )
+    return f"On unseen data ({size}), the gain is {record.result.gain:+.4g} (positive is better)"

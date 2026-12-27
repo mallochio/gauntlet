@@ -22,7 +22,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from gauntlet.brief_rules import approval_of, sha
 from gauntlet.campaign import Campaign
@@ -47,6 +47,7 @@ from gauntlet.climb_record import (
     try_started,
     winner_arm,
 )
+from gauntlet.item_split import split_items
 from gauntlet.item_use import DEVELOPMENT, HELD_OUT, note_split, reuse_problem
 from gauntlet.ledger import Ledger
 from gauntlet.ordered_calls import Result, checked_workers, record_in_order
@@ -65,13 +66,15 @@ class Climb:
     ``final_seeds`` score each side of the held-out comparison. ``workers`` scores that many seeds at once.
     """
 
-    name: str
-    metric: str
     score: Callable[[Any, RunContext], Any]
-    splits: Splits
-    start: Arm
     budget: int
-    campaign: str | Path
+    name: str = "climb"
+    metric: str = "score"
+    splits: Splits = field(default_factory=lambda: cast(Splits, None))
+    items: Sequence[Any] | None = None
+    group_key: str | None = None
+    start: Arm = field(default_factory=lambda: Arm("start", {}))
+    campaign: str | Path = field(default_factory=lambda: cast(str | Path, None))
     direction: str = "higher"
     seeds: int = 1
     margin: float = 0.0
@@ -79,12 +82,19 @@ class Climb:
     workers: int = 1
     harness: Sequence[str | Path] | Mapping[str | Path, str] = ()
     open_files: Sequence[str | Path] = ()
+    goal: str = ""
     _arms: dict[str, Arm] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         """Reject a plan that cannot score the start, one try, and the held-out comparison."""
         if not self.name.strip():
             raise ValueError("a climb needs a name")
+        if (self.splits is None) == (self.items is None):
+            raise ValueError("give Climb items=... to split the data itself, or splits=..., not both")
+        if self.campaign is None:
+            object.__setattr__(self, "campaign", Path("runs") / self.name)
+        if self.splits is None:
+            object.__setattr__(self, "splits", split_items(self.items or (), self.group_key, self.campaign, self.name))
         Claim(metric=self.metric, direction=self.direction)
         checked_workers(self.workers)
         for label, value, least in (("seeds", self.seeds, 1), ("final_seeds", self.final_seeds, 2)):

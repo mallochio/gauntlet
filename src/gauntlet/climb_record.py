@@ -12,6 +12,7 @@ from gauntlet.campaign import Campaign
 from gauntlet.item_use import notes
 from gauntlet.ledger import Ledger
 from gauntlet.ledger_parse import _Record
+from gauntlet.review_html import plain_candidate
 from gauntlet.run_result import REASON_TEXT_LIMIT, normalized, result_problem, shown
 from gauntlet.spec import Arm, Claim, RunContext, as_evaluation_result
 from gauntlet.synthetic import Rung
@@ -123,7 +124,7 @@ class ClimbRecord:
 def try_started(climb: str, arm: Arm, reason: str, runs: int) -> dict[str, Any]:
     """Return the entry that reserves a try's runs, with its candidate when the record can hold it."""
     entry = {"climb": climb, "name": arm.name, "reason": reason, "runs": runs}
-    change = arm.change or shown(arm.candidate, limit=REASON_TEXT_LIMIT)
+    change = arm.change or shown(arm.candidate, plain_candidate, limit=REASON_TEXT_LIMIT)
     entry |= {"change": change, "candidate_hash": sha(arm.candidate)}
     return {**entry, "candidate": arm.candidate} if is_plain(arm.candidate) else entry
 
