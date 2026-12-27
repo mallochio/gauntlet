@@ -18,10 +18,11 @@ class SpecChangedError(ValueError):
 
 
 class BriefHoldError(RuntimeError):
-    """Raised when a brief holds a study until someone acts; nothing is written, and a rerun resumes it.
+    """Raised when a brief holds a study until someone acts; a rerun resumes it.
 
-    The brief holds a study when it is still a draft, before ``breadth`` ideas have screened, and at the
-    confirm rung until the lead promotes it.
+    The brief holds a study when it is still a draft, before ``breadth`` ideas have screened, at the
+    confirm rung until the lead promotes it, or after a development-rung run crashed (its crash is
+    recorded and its cost charged, and no verdict is written).
     """
 
 

@@ -248,13 +248,18 @@ An evaluator may return a plain metrics mapping or an `EvaluationResult`.
 
 A returned mapping is converted to `EvaluationResult` with empty `info`. Everything that reads what
 the evaluator returned, from the call to the exact line the ledger writes, runs inside one boundary.
-Anything that fails there is a crashed run, and the study becomes `INADMISSIBLE` before a gate decision.
-That covers an exception in the evaluator, a missing claim or guard metric, and a metric or item score
-that is NaN, infinite, larger than 1e50 in size, or not a number. The reason names the arm, rung, seed,
-and what failed. At rung confirm it also says that the held-out data is now open, so this study's one
-look is used. If divergence should count as a result, return a finite score, for example a capped
-loss. Raise `RunExcludedError("reason")` to record a declared exclusion instead; an excluded run is
-recorded and ignored by the gate.
+Anything that fails there is a crashed run. A plain `Study`, and a `Brief` variant at the confirm rung,
+end `INADMISSIBLE` before a gate decision. A `Brief` variant on a development rung instead records the
+crash, charges its declared share of the rung's cost (`rung.cost / (2 * rung.seeds)`) as a `charge`
+against the brief's budget, writes no verdict, and raises `BriefHoldError`; fix the cause and rerun the
+same command to retry only the crashed run. Counted runs and earlier rung gates are kept, so recovery
+cannot discard a result. A crash at the confirm rung stays `INADMISSIBLE` because the held-out split is
+already open and a retry would be a second look. That covers an exception in the evaluator, a missing
+claim or guard metric, and a metric or item score that is NaN, infinite, larger than 1e50 in size, or
+not a number. The reason names the arm, rung, seed, and what failed. At rung confirm it also says that
+the held-out data is now open, so this study's one look is used. If divergence should count as a result,
+return a finite score, for example a capped loss. Raise `RunExcludedError("reason")` to record a
+declared exclusion instead; an excluded run is recorded and ignored by the gate.
 
 If the ledger file itself cannot be written, for example because the disk is full, `run_study` raises `OSError` saying so, and the file keeps its last complete record. Rerunning the same command resumes the study and writes the same ledger and verdict as a run that never failed; only the run whose record was lost is evaluated again. Every record is written as soon as it exists and forced to disk (fsynced) before the run goes on, with one exception. A development-rung run that finishes within 0.05 seconds of the ledger's last fsync is forced to disk with the next record that is, at the latest the rung's gate. So after a power cut or an operating system crash, at most about 0.05 seconds of development runs may be missing, and rerunning evaluates them again. An evaluator that takes longer than that has every run forced to disk. A held-out opening, a held-out run, a gate, a verdict, and every campaign record are never lost this way, and the ledger's bytes are the same either way.
 
@@ -298,7 +303,8 @@ number, so the ledger and the verdict do not depend on the type.
    spec hash before any run. If the directory already has a different registration, `run_study`
    raises `SpecChangedError` and writes nothing.
 2. **Resume or stop.** If a verdict already exists, it is returned without new runs. A recorded
-   crash makes the study `INADMISSIBLE`.
+   crash makes the study `INADMISSIBLE`, except that a `Brief` variant retries a crashed
+   development-rung run when the same command is rerun.
 3. **Prepare each rung.** Preflight checks run for each arm. Then the budget and power stops run.
    The confirm rung opens the sealed split once, recording the opening in the ledger.
 4. **Run seeds.** The rung runs its first seed batch, both arms per seed. The gate reads the paired
@@ -310,8 +316,10 @@ number, so the ledger and the verdict do not depend on the type.
    written to the ledger.
 
 The ledger is append-only and hash-chained. Every `(arm, rung, seed)` run is recorded as `counted`,
-`excluded`, or `crashed`. Resume skips counted and excluded runs and refuses a ledger with a crash.
-The run directory is the unit of resume. Use a new directory for a new registration.
+`excluded`, or `crashed`. Resume skips counted and excluded runs. A ledger with a crash refuses resume
+and ends `INADMISSIBLE`, except a `Brief` variant's development-rung crash, whose crashed run is
+retried while the crashed record stays in the ledger and its cost is charged. The run directory is the
+unit of resume. Use a new directory for a new registration.
 
 ### Parallel evaluator calls: `workers=`
 
@@ -329,7 +337,8 @@ evaluator gains nothing.
 - **The ledger is the same.** Each run's record is written in the same order with the same bytes as with
   one worker, and the verdict is the same. `workers` is not part of the spec hash, so a study can be
   resumed with a different `workers`.
-- **A crash ends the study as it would serially.** The record and `INADMISSIBLE` verdict are those of the
+- **A crash ends the study as it would serially.** The record and `INADMISSIBLE` verdict (or, for a
+  `Brief` variant's development crash, the recorded crash, charge, and `BriefHoldError`) are those of the
   first run, in serial order, that crashed. Calls already running finish and are not recorded, and calls
   not yet started are cancelled. At most `2 * workers` runs are started ahead of the last recorded one, so
   a crash or an interrupt wastes at most that many calls, and rerunning makes them again. At the confirm
@@ -451,16 +460,20 @@ before any idea runs a later rung. `open` says in words what the open settings d
 - `run_study(variant)` runs in the brief's campaign. The runner refuses an unapproved brief, a study
   without a variant in a brief's campaign, and changed ends. It raises `BriefHoldError` and writes
   nothing when a variant must wait: before `breadth` ideas have screened, and at the confirm rung
-  until a variant is promoted. Rerun the same command once the wait is over. A rung that would take
-  the campaign over its budget ends the variant `UNAFFORDABLE`; a variant other than the promoted one
-  that reaches the confirm rung ends `INADMISSIBLE`.
+  until a variant is promoted. Rerun the same command once the wait is over. A crashed run on a
+  development rung also raises `BriefHoldError`, but keeps the crashed record and charges its cost;
+  rerun the same command to retry only the crashed run, with counted runs and earlier rung gates kept.
+  A crash at the confirm rung ends the variant `INADMISSIBLE` and uses its one held-out look. A rung
+  that would take the campaign over its budget ends the variant `UNAFFORDABLE`; a variant other than
+  the promoted one that reaches the confirm rung ends `INADMISSIBLE`.
 - `brief.learned(variant, note)` records what an idea taught, most often why its kill rule fired.
 - `brief.promote(variant, by=name)` picks the one variant that faces the held-out data, after its
   last development rung passed. A second promotion is refused.
 - `brief.sheet()` renders the brief, what researchers may change, the rules, and every variant with
   its reason, kill rule, furthest rung, measured effect at every development rung it reached, verdict,
-  and notes. A fresh agent can resume from it alone. Compare a variant's effects across rungs before
-  promoting it: a cheap rung can rank ideas differently from a costly one.
+  development crashes (rung, seed, error, and cost charged), and notes. A fresh agent can resume from
+  it alone. Compare a variant's effects across rungs before promoting it: a cheap rung can rank ideas
+  differently from a costly one.
 
 The statistics do not change: only the promoted variant opens the held-out data, once. A `Study`
 built without a brief keeps its spec hash, since `variant` enters the hash only when set.
@@ -468,9 +481,12 @@ built without a brief keeps its spec hash, since `variant` enters the hash only 
 ## `Climb`: raise a metric within a budget
 
 `Climb(name, metric, score, splits, start, budget, campaign, direction="higher", seeds=1, margin=0.0,
-final_seeds=5, workers=1)` tries changes one after another. All arguments are keywords. `score(candidate, context)`
-has the same form as a Study's evaluator. `context.rung.label` is `"climb"` for a try and `"final"` for
-the held-out comparison, `context.rung.examples` is the split's size, and `context.rung.seeds` has no meaning.
+final_seeds=5, workers=1, harness=(), open_files=())` tries changes one after another. All arguments are keywords.
+`score(candidate, context)` has the same form as a Study's evaluator. `context.rung.label` is `"climb"` for a try
+and `"final"` for the held-out comparison, `context.rung.examples` is the split's size, and
+`context.rung.seeds` has no meaning. `harness` lists extra files to hash, such as data or config files, like a
+Study's `harness=`. `open_files` names files, such as a training script, that a try may change by declaring
+the file's new SHA-256 in its candidate; the list is frozen with the other settings.
 
 - `climb.attempt(arm, reason=...)` scores one candidate on the development split and returns a `ClimbTry`
   with `score`, `kept`, and `problem`. The first attempt also scores the start. A try is kept when its mean
@@ -498,12 +514,21 @@ try cut off by a kill counts all its seeds. If a held-out run crashes, `finish` 
 capped loss if divergence should count as a bad score instead of a crash.
 
 **What is frozen.** The first attempt freezes every argument except `campaign` and `workers`. A later change raises
-`SpecChangedError`. Of the scoring code, only the source of `score` itself is compared, so an edit to a
-helper it calls or to a data file is not noticed. A new `name` starts a new climb with a new budget.
+`SpecChangedError`. It also freezes the SHA-256 of every project module that `score` reaches through its
+globals, of every file listed under `harness=` (a list of relative paths, or a mapping of path to pinned
+SHA-256), and of every file in `open_files`. An edit to a scoring module or `harness=` file is refused
+with a message naming the changed file, even if the try declares the new hash. As in a Study, data and
+config files and modules imported only inside `score` are not seen automatically, so list them under
+`harness=`; an absolute path is refused. If training and scoring code share a module (an `open_files`
+file that is also a scoring module or `harness=` file), an edit is refused and the message says they
+share it. A climb recorded by an earlier version without harness hashes stays readable and is not
+retroactively checked. A new `name` starts a new climb with a new budget.
 
 **Candidates.** Use plain JSON values or functions. `finish` rebuilds a JSON winner from the record; for any
-other candidate, call `attempt` with it first in that process. If an agent edits a training script instead
-of settings, put the file's hash or the commit in the candidate, because Gauntlet does not see the edit.
+other candidate, call `attempt` with it first in that process. A try may change a file named in
+`open_files` by including its new SHA-256 in the try's candidate; Gauntlet records the accepted change
+with that try and refuses an undeclared edit naming the file. For example
+`Arm("slower", {"lr": 0.1, "train_sha": "..."})`.
 
 **Seeds and margin.** In a simulation (not kept in this repository) with a fixed number of runs and no shortage of ideas, one seed with no
 margin ended higher than three seeds with a margin, although more than half of the changes it kept did
@@ -547,7 +572,7 @@ it does not run the evaluator.
 | `KILLED` | The first screen's upper bound stayed below `smallest_effect` (with `covers="seeds_and_items"` that bound also counts the development items); or a guard got worse than allowed at any rung, which kills even when that rung is also short of power. | The cheapest question was answered negatively. Keep the ledger. The held-out split is unopened if the study never reached confirm. |
 | `UNPROMISING` | A screen or scale rung measured no gain: its point estimate was zero or negative. The study stops before the larger rungs. | This is an early stop, not a refutation: the interval may still include `smallest_effect`. Report the rung's interval. The held-out split is unopened. |
 | `UNAFFORDABLE` | The next rung's cost exceeds the remaining budget; the power check needs more seeds than the rung's cap, including more than 10,000,000 when one seed's measured spread dwarfs the smallest effect, which the reason states; a later screen's power is short and there is no affordable next rung; the confirm power check needs more seeds than the confirm rung has; or a rung has fewer than two complete seed pairs. | The plan cannot answer the question at this budget. Report the stop. A larger study is a new registration. |
-| `INADMISSIBLE` | The ledger chain is broken; the ledger has events but no registration; the spec hash changed between registration and the verdict; a preflight check failed; an evaluator run crashed; a previous run crashed; the held-out split was opened twice or the wrong split was opened; a required metric was missing; a claim with `covers="seeds_and_items"` got a run without `item_scores`, with a list in place of a mapping by item id, or with item ids that differ from the other runs at that rung; or the evaluator returned the wrong type. | Fix the defect and start a new registration in a new run directory. Do not edit the old ledger. |
+| `INADMISSIBLE` | The ledger chain is broken; the ledger has events but no registration; the spec hash changed between registration and the verdict; a preflight check failed; an evaluator run crashed; a previous run crashed (except a `Brief` variant's development-rung crash, which is recorded, charged, and retried); the held-out split was opened twice or the wrong split was opened; a required metric was missing; a claim with `covers="seeds_and_items"` got a run without `item_scores`, with a list in place of a mapping by item id, or with item ids that differ from the other runs at that rung; or the evaluator returned the wrong type. | Fix the defect and start a new registration in a new run directory. Do not edit the old ledger. |
 | `FAILED` | Nothing. No code path returns it; the name is kept so older code that mentions it still imports. | Not applicable. |
 
 ### What the intervals cover
@@ -812,7 +837,8 @@ flips the two arms, so a positive effect always means the treatment is better. R
 alongside the number.
 
 The held-out split is opened at the start of the confirm rung, before its runs. If the confirm rung
-crashes, the split is already recorded as opened and the study is inadmissible. A new confirmatory
+crashes, the split is already recorded as opened and the study is inadmissible; this holds for a
+`Brief` variant too, whose development-rung crashes are the only recoverable ones. A new confirmatory
 study needs fresh held-out data. A study killed at a screen never opened it. On a verified ledger,
 `open_confirm_split` raises `ValueError` and writes nothing after a verdict or a terminal gate.
 
@@ -975,6 +1001,8 @@ and each check, follows every module, function, and class in their globals into 
 and adds a check named `core: <module> unchanged` for each project source file it reaches. Each
 hash is taken when the Study is built and enters the spec hash. A changed file then records
 `INADMISSIBLE` before the next rung trains, and a rebuilt Study is refused in the old run directory.
+`Climb` uses the same discovery for `score` and its `harness=` files, and refuses a changed file with
+`SpecChangedError` naming it instead of recording `INADMISSIBLE`.
 
 **Automatic hashing stops at Python source reached through module globals.** It skips packages
 installed normally into `site-packages`, the standard library, and Gauntlet itself; a package
@@ -1180,9 +1208,10 @@ The constructor and the plan checks raise `ValueError` with a suggested fix. The
   without checking any record. A crash between a study write and its campaign record, followed by a cut of
   that entry, can repeat a look. Closing these needs a process that holds the record and the held-out items out of your
   code's reach.
-- **File tracking stops at Python source.** With `checks=` or `harness=`, Gauntlet hashes the project
-  modules your evaluator and checks reach through their globals. A notebook, a data or config file,
-  or a module imported inside a function changes silently unless you list it under `harness=`.
+- **File tracking stops at Python source.** With `checks=` or `harness=` on a Study, Gauntlet hashes
+  the project modules your evaluator and checks reach through their globals; a Climb does the same for
+  modules `score` reaches, plus its `harness=` files. A notebook, a data or config file, or a module
+  imported inside a function changes silently unless you list it under `harness=`.
 - **The ledger stores `info`.** Do not put secrets or restricted data in `EvaluationResult.info`; it
   is written to disk.
 - **A verdict is not a proof.** It is a decision under the declared model, data, and file hashes. It

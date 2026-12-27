@@ -17,7 +17,7 @@ carries on where it stopped. The first attempt freezes the settings.
 from __future__ import annotations
 
 import statistics
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from functools import partial
 from pathlib import Path
@@ -25,6 +25,7 @@ from typing import Any
 
 from gauntlet.brief_rules import approval_of, sha
 from gauntlet.campaign import Campaign
+from gauntlet.climb_harness import climb_settings, harness_changes, refuse_harness_changes, validate_harness
 from gauntlet.climb_record import ClimbRecord, ClimbResult, ClimbTry, render_climb, try_started
 from gauntlet.item_use import DEVELOPMENT, HELD_OUT, note_split, reuse_problem
 from gauntlet.ledger import Ledger
@@ -57,6 +58,8 @@ class Climb:
     margin: float = 0.0
     final_seeds: int = 5
     workers: int = 1
+    harness: Sequence[str | Path] | Mapping[str | Path, str] = ()
+    open_files: Sequence[str | Path] = ()
     _arms: dict[str, Arm] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -81,6 +84,7 @@ class Climb:
         overlap = overlapping_keys(self.splits.dev, self.splits.held_out)
         if overlap:
             raise ValueError(f"development and held-out splits overlap on {len(overlap)} items, such as {overlap[0]!r}")
+        validate_harness(self)
 
     @property
     def reserve(self) -> int:
@@ -102,36 +106,27 @@ class Climb:
         """Return the name this climb goes by in the campaign's record of used items."""
         return f"climb {self.name}"
 
-    def _settings(self) -> dict[str, str]:
-        """Return a hash of each setting the first attempt freezes."""
-        settings = {
-            "metric": self.metric,
-            "direction": self.direction,
-            "score": self.score,
-            "splits": [self.splits.dev.fingerprint, self.splits.held_out.fingerprint],
-            "start": self.start.payload(),
-            "budget": self.budget,
-            "seeds": self.seeds,
-            "margin": float(self.margin),
-            "final_seeds": self.final_seeds,
-        }
-        return {key: sha(value) for key, value in settings.items()}
+    def _settings(self) -> dict[str, Any]:
+        """Return a hash of each setting the first attempt freezes, and the current harness hashes."""
+        return climb_settings(self)
 
-    def _read(self, record: Ledger) -> ClimbRecord:
-        """Return this climb's record, refusing settings that differ from the frozen ones."""
+    def _read(self, record: Ledger, *, allow: Any = None) -> ClimbRecord:
+        """Return this climb's record, refusing settings or harness files that differ from the frozen ones."""
         state = ClimbRecord.read(record, self.name)
         settings = self._settings()
-        changed = [key for key, value in (state.settings or settings).items() if settings.get(key) != value]
+        frozen = state.settings or settings
+        changed = [key for key, value in frozen.items() if key != "harness" and settings.get(key) != value]
         if changed:
             raise SpecChangedError(
                 f"climb {self.name!r} already runs with a different {', '.join(changed)}, so nothing was run. "
                 "Restore it, or start a climb with a new name"
             )
+        refuse_harness_changes(self, state, allow)
         return state
 
-    def _admitted(self, record: Ledger) -> ClimbRecord:
+    def _admitted(self, record: Ledger, *, allow: Any = None) -> ClimbRecord:
         """Freeze the settings on first use, and refuse a brief's campaign or held-out items already used."""
-        state = self._read(record)
+        state = self._read(record, allow=allow)
         if state.winner is None:
             if approval_of(record) is not None:
                 raise ValueError(
@@ -153,23 +148,25 @@ class Climb:
         """
         if not reason.strip():
             raise ValueError("attempt(reason=...) must say why the change might help")
-        start = self._try(self.start, "the starting point")
+        start = self._try(self.start, "the starting point", allow=arm.candidate)
         if start.score is None:
             raise ClimbStoppedError(f"the starting point crashed, so no try can be compared with it: {start.problem}")
-        return self._try(arm, reason)
+        return self._try(arm, reason, allow=arm.candidate)
 
-    def _try(self, arm: Arm, reason: str) -> ClimbTry:
+    def _try(self, arm: Arm, reason: str, *, allow: Any = None) -> ClimbTry:
         """Return the arm's stored score, or reserve its runs, score it, and record whether it is kept."""
         self._arms[arm.name] = arm
         with Campaign(self.campaign)._record() as record:
-            state = self._admitted(record)
+            state = self._admitted(record, allow=allow)
             done = state.scored(arm.name)
             if done is not None:
                 if state.candidate(arm.name)["candidate_hash"] != sha(arm.candidate):
                     raise ValueError(f"{arm.name!r} already has a score for a different candidate; use a new name")
                 return done
             self._check_open(state)
-            place = record.append("climb_try_started", try_started(self.name, arm, reason, self.seeds))["seq"]
+            changes = harness_changes(self, state, allow) if allow is not None else {}
+            started = try_started(self.name, arm, reason, self.seeds, changes)
+            place = record.append("climb_try_started", started)["seq"]
         scores: list[float] = []
         scored, calls = partial(self._scored, arm, scores), lambda seed: partial(self._run, arm, "climb", seed)
         problem = record_in_order(range(self.seeds), scored, workers=self.workers, call=calls)
@@ -245,7 +242,7 @@ class Climb:
             note_split(record, self._by, HELD_OUT, self.splits.held_out)
         release = getattr(self.splits.held_out, "release", None)
         if release is not None:
-            release(sha([self._settings(), arms["winner"].candidate]))
+            release(sha([state.settings or self._settings(), arms["winner"].candidate]))
         seeds = range(self.seeds, self.seeds + self.final_seeds)
         runs = [(side, arm, seed) for seed in seeds for side, arm in arms.items() if (side, seed) not in done]
         write = lambda run, ran: self._final_run(run[0], run[1], run[2], ran)

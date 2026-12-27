@@ -12,7 +12,7 @@ from gauntlet.preflight_run import hashes_a_file, run_check
 from gauntlet.spec import Arm, Study
 from gauntlet.stats import fits, power_needs, seeds_for_power
 from gauntlet.synthetic import Rung
-from gauntlet.verdict import StudyResult, _record_verdict
+from gauntlet.verdict import BriefHoldError, StudyResult, _record_verdict
 
 
 def _preflight_records(ledger: Ledger) -> dict[str, dict[str, Any]]:
@@ -69,17 +69,60 @@ def _run_preflight(study: Study, ledger: Ledger, rung: Rung, arm: Arm) -> StudyR
     return None
 
 
+def recoverable_crash(study: Study, ledger: Ledger, payload: dict[str, Any]) -> bool:
+    """Return whether a crashed run may be retried: a Brief variant's development rung before held-out data opens."""
+    if study.variant is None or payload.get("status") != "crashed" or ledger.sealed_open_count() > 0:
+        return False
+    roles = {rung.label: rung.role for rung in study.ladder.rungs}
+    return roles.get(str(payload.get("rung"))) not in (None, "confirm")
+
+
+def _charge_crash(study: Study, ledger: Ledger, payload: dict[str, Any]) -> None:
+    """Charge a Brief variant's crashed run its declared share of the rung cost, once per crash record."""
+    if study.variant is None:
+        return
+    rung = next((rung for rung in study.ladder.rungs if rung.label == payload.get("rung")), None)
+    if rung is None:
+        return
+    cost = rung.cost / (2 * rung.seeds)
+    if cost <= 0:
+        return
+    seq = next(
+        (
+            entry["seq"]
+            for entry in reversed(ledger.entries)
+            if entry.get("event") == "run" and entry.get("payload") == payload
+        ),
+        None,
+    )
+    if seq is not None and any(entry["payload"].get("run_seq") == seq for entry in ledger.events("charge")):
+        return
+    ledger.append(
+        "charge",
+        {"rung": rung.label, "cost": cost, "reason": f"crashed run: {payload.get('reason', '')}", "run_seq": seq},
+    )
+
+
 def _previous_run(study: Study, ledger: Ledger, previous: dict[str, Any] | None) -> tuple[bool, StudyResult | None]:
     """Return whether a run was already recorded, and any crash verdict."""
     if previous is None:
         return False, None
     if previous.get("status") == "crashed":
+        if recoverable_crash(study, ledger, previous):
+            return False, None
         return True, crash_verdict(study, ledger, previous)
     return True, None
 
 
 def crash_verdict(study: Study, ledger: Ledger, payload: dict[str, Any]) -> StudyResult:
-    """Record the INADMISSIBLE verdict for a crashed run, with the same reason whether it just ran or is resumed."""
+    """End a crash, or hold a Brief variant's development crash so its crashed run can be retried."""
+    if recoverable_crash(study, ledger, payload):
+        _charge_crash(study, ledger, payload)
+        raise BriefHoldError(
+            f"a development run crashed: {payload.get('reason', '')} The crash is recorded and its cost is charged; "
+            "fix the cause and rerun the same command to retry the crashed run"
+        )
+    _charge_crash(study, ledger, payload)
     return _record_verdict(study, ledger, Verdict.INADMISSIBLE, f"run crashed: {payload.get('reason', '')}")
 
 
