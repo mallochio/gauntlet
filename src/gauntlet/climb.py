@@ -11,7 +11,8 @@ the winner on the held-out split, once, on seeds no try used::
     print(climb.sheet())
 
 Everything is written to the campaign's record, so rerunning the same script returns stored scores and
-carries on where it stopped. The first attempt freezes the settings.
+carries on where it stopped. The first attempt freezes the settings. Use ``review()`` for the human page
+and ``checkin()`` for bounded agent commentary.
 """
 
 from __future__ import annotations
@@ -25,17 +26,35 @@ from typing import Any
 
 from gauntlet.brief_rules import approval_of, sha
 from gauntlet.campaign import Campaign
-from gauntlet.climb_harness import climb_settings, harness_changes, refuse_harness_changes, validate_harness
-from gauntlet.climb_record import ClimbRecord, ClimbResult, ClimbTry, render_climb, try_started
+from gauntlet.checkin import CheckIn, checkins_path, read_checkins, record_checkin
+from gauntlet.climb_harness import (
+    climb_page_state,
+    climb_settings,
+    read_climb,
+    refuse_open_changes,
+    validate_harness,
+)
+from gauntlet.climb_record import (
+    ClimbRecord,
+    ClimbResult,
+    ClimbTry,
+    beats,
+    check_open,
+    gain,
+    record_final_run,
+    render_climb,
+    score_seed,
+    try_started,
+    winner_arm,
+)
 from gauntlet.item_use import DEVELOPMENT, HELD_OUT, note_split, reuse_problem
 from gauntlet.ledger import Ledger
 from gauntlet.ordered_calls import Result, checked_workers, record_in_order
 from gauntlet.preflight.core import held_out_content_digest, overlapping_keys
-from gauntlet.run_result import normalized, result_problem, shown
-from gauntlet.spec import Arm, Claim, RunContext, Splits, as_evaluation_result
-from gauntlet.synthetic import Rung
+from gauntlet.review import render_climb_review
+from gauntlet.spec import Arm, Claim, RunContext, Splits
 from gauntlet.t_test import mean_t_test
-from gauntlet.verdict import ClimbStoppedError, SpecChangedError
+from gauntlet.verdict import ClimbStoppedError
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -110,23 +129,13 @@ class Climb:
         """Return a hash of each setting the first attempt freezes, and the current harness hashes."""
         return climb_settings(self)
 
-    def _read(self, record: Ledger, *, allow: Any = None) -> ClimbRecord:
+    def _read(self, record: Ledger) -> ClimbRecord:
         """Return this climb's record, refusing settings or harness files that differ from the frozen ones."""
-        state = ClimbRecord.read(record, self.name)
-        settings = self._settings()
-        frozen = state.settings or settings
-        changed = [key for key, value in frozen.items() if key != "harness" and settings.get(key) != value]
-        if changed:
-            raise SpecChangedError(
-                f"climb {self.name!r} already runs with a different {', '.join(changed)}, so nothing was run. "
-                "Restore it, or start a climb with a new name"
-            )
-        refuse_harness_changes(self, state, allow)
-        return state
+        return read_climb(self, record)
 
-    def _admitted(self, record: Ledger, *, allow: Any = None) -> ClimbRecord:
+    def _admitted(self, record: Ledger) -> ClimbRecord:
         """Freeze the settings on first use, and refuse a brief's campaign or held-out items already used."""
-        state = self._read(record, allow=allow)
+        state = self._read(record)
         if state.winner is None:
             if approval_of(record) is not None:
                 raise ValueError(
@@ -148,27 +157,26 @@ class Climb:
         """
         if not reason.strip():
             raise ValueError("attempt(reason=...) must say why the change might help")
-        start = self._try(self.start, "the starting point", allow=arm.candidate)
+        start = self._try(self.start, "the starting point")
         if start.score is None:
             raise ClimbStoppedError(f"the starting point crashed, so no try can be compared with it: {start.problem}")
-        return self._try(arm, reason, allow=arm.candidate)
+        return self._try(arm, reason)
 
-    def _try(self, arm: Arm, reason: str, *, allow: Any = None) -> ClimbTry:
+    def _try(self, arm: Arm, reason: str) -> ClimbTry:
         """Return the arm's stored score, or reserve its runs, score it, and record whether it is kept."""
         self._arms[arm.name] = arm
         with Campaign(self.campaign)._record() as record:
-            state = self._admitted(record, allow=allow)
+            state = self._admitted(record)
             done = state.scored(arm.name)
             if done is not None:
                 if state.candidate(arm.name)["candidate_hash"] != sha(arm.candidate):
                     raise ValueError(f"{arm.name!r} already has a score for a different candidate; use a new name")
                 return done
-            self._check_open(state)
-            changes = harness_changes(self, state, allow) if allow is not None else {}
-            started = try_started(self.name, arm, reason, self.seeds, changes)
+            check_open(self, state)
+            started = try_started(self.name, arm, reason, self.seeds)
             place = record.append("climb_try_started", started)["seq"]
         scores: list[float] = []
-        scored, calls = partial(self._scored, arm, scores), lambda seed: partial(self._run, arm, "climb", seed)
+        scored, calls = partial(self._scored, arm, scores), lambda seed: partial(score_seed, self, arm, "climb", seed)
         problem = record_in_order(range(self.seeds), scored, workers=self.workers, call=calls)
         with Campaign(self.campaign)._record() as record:
             state = ClimbRecord.read(record, self.name)
@@ -176,49 +184,17 @@ class Climb:
             if done is not None:
                 return done
             mean = None if problem is not None else statistics.fmean(scores)
-            kept = mean is not None and state.winner is None and self._beats(mean, state.best)
+            kept = mean is not None and state.winner is None and beats(self, mean, state.best)
             ended = ClimbTry(arm.name, reason, mean, kept, problem or "")
             runs = len(scores) + (problem is not None)
             record.append("climb_try", {"climb": self.name, "started": place, "runs": runs, **asdict(ended)})
             return ended
 
     def _scored(self, arm: Arm, scores: list[float], seed: int, ran: Result | None) -> str | None:
-        """Add one seed's score, from ``_run`` here or in a worker (``ran``), or return why it crashed."""
-        score, problem = (ran or partial(self._run, arm, "climb", seed))()
+        """Add one seed's score, from the scorer here or in a worker (``ran``), or return why it crashed."""
+        score, problem = (ran or partial(score_seed, self, arm, "climb", seed))()
         scores.extend([] if score is None else [score])
         return problem or None
-
-    def _check_open(self, state: ClimbRecord) -> None:
-        """Refuse a new try once the climb is finished or its budget cannot pay for one."""
-        if state.winner is not None:
-            raise ClimbStoppedError(f"climb {self.name!r} already opened its held-out data, so it takes no new tries")
-        left = self.budget - self.reserve - state.spent
-        if left < self.seeds:
-            raise ClimbStoppedError(
-                f"the budget is spent: {left} runs are left for tries and one takes {self.seeds}. "
-                f"Call finish(), which has {self.reserve} runs held back"
-            )
-
-    def _beats(self, score: float, best: ClimbTry | None) -> bool:
-        """Return whether a score beats the best so far by more than the margin."""
-        return best is None or best.score is None or self._gain(best.score, score) > self.margin
-
-    def _gain(self, old: float, new: float) -> float:
-        """Return how much better ``new`` is than ``old``, in the metric's direction."""
-        return new - old if self.direction == "higher" else old - new
-
-    def _run(self, arm: Arm, label: str, seed: int) -> tuple[float | None, str]:
-        """Score one candidate at one seed; return its score, or None and why it crashed."""
-        split = self.splits.dev if label == "climb" else self.splits.held_out
-        role = "screen" if label == "climb" else "confirm"
-        rung = Rung(label, 1.0, max(2, split.size), 2, 1.0, role)
-        where = f"arm {arm.name}, seed {seed}"
-        try:
-            result = normalized(as_evaluation_result(self.score(arm.candidate, RunContext(rung, arm, seed, split))))
-            problem = result_problem(Claim(metric=self.metric), result, label, {})
-            return (None, f"{where}: {problem}") if problem else (float(result.metrics[self.metric]), "")
-        except Exception as exc:
-            return None, f"{where}: {type(exc).__name__}: {shown(exc, str)}"
 
     def finish(self) -> ClimbResult | None:
         """Score the start and the winner on the held-out split, once; return None while no try beats the start.
@@ -233,7 +209,8 @@ class Climb:
             name = state.winner or (state.best.name if state.best else self.start.name)
             if name == self.start.name:
                 return None
-            arms = {"start": self.start, "winner": self._arm(state, name)}
+            refuse_open_changes(self, state)
+            arms = {"start": self.start, "winner": winner_arm(self, state, name)}
             done = {(side, seed) for side in arms for seed in state.final_scores(side)}
             if state.winner is None:
                 digest = held_out_content_digest(self.splits.held_out)
@@ -245,31 +222,11 @@ class Climb:
             release(sha([state.settings or self._settings(), arms["winner"].candidate]))
         seeds = range(self.seeds, self.seeds + self.final_seeds)
         runs = [(side, arm, seed) for seed in seeds for side, arm in arms.items() if (side, seed) not in done]
-        write = lambda run, ran: self._final_run(run[0], run[1], run[2], ran)
-        record_in_order(runs, write, workers=self.workers, call=lambda run: partial(self._run, run[1], "final", run[2]))
-        return self._record_result(name)
-
-    def _arm(self, state: ClimbRecord, name: str) -> Arm:
-        """Return the winner's arm, from this process or rebuilt from the record."""
-        started = state.candidate(name)
-        arm = self._arms.get(name)
-        if arm is not None and sha(arm.candidate) == started["candidate_hash"]:
-            return arm
-        if "candidate" in started:
-            return Arm(name, started["candidate"])
-        raise ValueError(
-            f"the winner {name!r} is not plain JSON, so it cannot be rebuilt from the record. Call attempt() with it "
-            "first, which returns its stored score, then finish()"
+        write = lambda run, ran: record_final_run(self, run[0], run[1], run[2], ran)
+        record_in_order(
+            runs, write, workers=self.workers, call=lambda run: partial(score_seed, self, run[1], "final", run[2])
         )
-
-    def _final_run(self, side: str, arm: Arm, seed: int, ran: Result | None) -> None:
-        """Make and record one held-out run, or what ``_run`` returned for it in a worker; stop the climb on a crash."""
-        score, problem = (ran or partial(self._run, arm, "final", seed))()
-        with Campaign(self.campaign)._record() as record:
-            run = {"climb": self.name, "arm": side, "seed": seed, "score": score, "problem": problem}
-            record.append("climb_final_run", run)
-        if score is None:
-            raise ClimbStoppedError(f"a held-out run crashed: {problem}. Fix the cause and call finish() again")
+        return self._record_result(name)
 
     def _record_result(self, winner: str) -> ClimbResult:
         """Compare the held-out scores seed by seed and record the result."""
@@ -278,16 +235,55 @@ class Climb:
             if state.result is not None:
                 return state.result
             before, after = state.final_scores("start"), state.final_scores("winner")
-            gain = mean_t_test([self._gain(before[seed], after[seed]) for seed in sorted(before)])
+            estimate = mean_t_test([gain(self, before[seed], after[seed]) for seed in sorted(before)])
             means = statistics.fmean(before.values()), statistics.fmean(after.values())
-            result = ClimbResult(winner, *means, gain.estimate, gain.ci_low, gain.ci_high)
+            result = ClimbResult(winner, *means, estimate.estimate, estimate.ci_low, estimate.ci_high)
             record.append("climb_result", {"climb": self.name, "result": asdict(result)})
             return result
 
     def sheet(self) -> str:
         """Return the climb so far as one Markdown page; it runs nothing."""
-        campaign = Campaign(self.campaign)
-        if not campaign.path.is_file():
-            return render_climb(self, ClimbRecord(None, [], [], None, [], None), None)
-        with campaign._record() as record:
-            return render_climb(self, self._read(record), record)
+        state, warning, campaign = climb_page_state(self)
+        return render_climb(self, state, campaign, warning)
+
+    def spec_hash(self) -> str:
+        """Return a stable hash of the climb's settings, excluding mutable harness hashes."""
+        settings = {key: value for key, value in climb_settings(self, strict=False).items() if key != "harness"}
+        return sha({"name": self.name, **settings})
+
+    def checkin(
+        self,
+        *,
+        author: str,
+        bottom_line: str,
+        what_changed: str = "",
+        what_it_means: str = "",
+        asks: tuple[Any, ...] = (),
+        records: tuple[str, ...] = (),
+        path: str | Path | None = None,
+        expected_head: str | None = None,
+    ) -> CheckIn:
+        """Append an agent-written check-in tied to this climb's settings and current record."""
+        return record_checkin(
+            self,
+            author=author,
+            bottom_line=bottom_line,
+            what_changed=what_changed,
+            what_it_means=what_it_means,
+            asks=asks,
+            records=records,
+            path=path,
+            expected_head=expected_head,
+        )
+
+    def checkins(self, *, path: str | Path | None = None) -> list[CheckIn]:
+        """Return every check-in for this climb, oldest first."""
+        return read_checkins(checkins_path(self, path=path))
+
+    def review(self, *, checkin: CheckIn | None = None, path: str | Path | None = None) -> str:
+        """Return the generated HTML review view for this climb; it runs nothing."""
+        if checkin is None:
+            items = self.checkins(path=path)
+            checkin = items[-1] if items else None
+        state, warning, _ = climb_page_state(self)
+        return render_climb_review(self, state, checkin=checkin, path=path, warning=warning)

@@ -14,6 +14,8 @@ from gauntlet.stats import fits, power_needs, seeds_for_power
 from gauntlet.synthetic import Rung
 from gauntlet.verdict import BriefHoldError, StudyResult, _record_verdict
 
+MAX_DEVELOPMENT_CRASH_RETRIES = 2
+
 
 def _preflight_records(ledger: Ledger) -> dict[str, dict[str, Any]]:
     """Index recorded preflight results by their stable key."""
@@ -69,12 +71,28 @@ def _run_preflight(study: Study, ledger: Ledger, rung: Rung, arm: Arm) -> StudyR
     return None
 
 
-def recoverable_crash(study: Study, ledger: Ledger, payload: dict[str, Any]) -> bool:
-    """Return whether a crashed run may be retried: a Brief variant's development rung before held-out data opens."""
+def _crash_count(ledger: Ledger, key: Any) -> int:
+    """Return how many crashed run records the ledger holds for one run key."""
+    return sum(
+        1
+        for entry in ledger.events("run")
+        if entry["payload"].get("status") == "crashed" and entry["payload"].get("key") == key
+    )
+
+
+def _development_crash(study: Study, ledger: Ledger, payload: dict[str, Any]) -> bool:
+    """Return whether a crashed payload is a Brief variant's development run before held-out data opens."""
     if study.variant is None or payload.get("status") != "crashed" or ledger.sealed_open_count() > 0:
         return False
     roles = {rung.label: rung.role for rung in study.ladder.rungs}
     return roles.get(str(payload.get("rung"))) not in (None, "confirm")
+
+
+def recoverable_crash(study: Study, ledger: Ledger, payload: dict[str, Any]) -> bool:
+    """Return whether a crashed run may be retried: a Brief variant's development rung within the retry limit."""
+    if not _development_crash(study, ledger, payload):
+        return False
+    return _crash_count(ledger, payload.get("key")) <= MAX_DEVELOPMENT_CRASH_RETRIES
 
 
 def _charge_crash(study: Study, ledger: Ledger, payload: dict[str, Any]) -> None:
@@ -123,7 +141,10 @@ def crash_verdict(study: Study, ledger: Ledger, payload: dict[str, Any]) -> Stud
             "fix the cause and rerun the same command to retry the crashed run"
         )
     _charge_crash(study, ledger, payload)
-    return _record_verdict(study, ledger, Verdict.INADMISSIBLE, f"run crashed: {payload.get('reason', '')}")
+    reason = f"run crashed: {payload.get('reason', '')}"
+    if _development_crash(study, ledger, payload):
+        reason += f"; development retry limit ({MAX_DEVELOPMENT_CRASH_RETRIES}) reached"
+    return _record_verdict(study, ledger, Verdict.INADMISSIBLE, reason)
 
 
 def _budget_stop(study: Study, ledger: Ledger, rung: Rung) -> StudyResult | None:

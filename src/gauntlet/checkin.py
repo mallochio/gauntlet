@@ -8,14 +8,14 @@ the campaign's hash chain untouched.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from gauntlet.checkin_state import (
+    append_sidecar,
     checkins_head,
     checkins_path,
     ledger_heads,
@@ -23,14 +23,6 @@ from gauntlet.checkin_state import (
     plan_spec_hash,
     records_since,
 )
-from gauntlet.ledger import Ledger
-
-if TYPE_CHECKING:
-    from gauntlet.brief import Brief
-    from gauntlet.spec import Study
-
-if sys.platform != "win32":
-    import fcntl
 
 TEXT_LIMIT = 600
 
@@ -143,9 +135,7 @@ class CheckIn:
             records=tuple(str(item) for item in payload.get("records", ())),
         )
 
-    def problem(
-        self, plan: Study | Brief, campaign: str | Path | None = None, run_dir: str | Path | None = None
-    ) -> str | None:
+    def problem(self, plan: Any, campaign: str | Path | None = None, run_dir: str | Path | None = None) -> str | None:
         """Return why this check-in no longer describes the current spec and ledgers, or None when current."""
         since, missing = records_since(plan, dict(self.ledgers), campaign, run_dir)
         notes: list[str] = []
@@ -169,30 +159,12 @@ def read_checkins(path: str | Path) -> list[CheckIn]:
 
 def write_checkin(path: str | Path, checkin: CheckIn, *, expected_head: str | None = None) -> CheckIn:
     """Append a check-in to checkins.jsonl, refusing when the file's head moved past expected_head."""
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("a", encoding="utf-8") as handle:
-        if sys.platform != "win32":
-            fcntl.flock(handle, fcntl.LOCK_EX)
-        data = target.read_bytes()
-        complete = data[: data.rfind(b"\n") + 1]
-        if len(complete) != len(data):
-            with target.open("r+b") as writer:
-                writer.truncate(len(complete))
-        ledger = Ledger._reopen(target, complete)
-        head = ledger.entries[-1]["hash"] if ledger.entries else ""
-        if expected_head is not None and head != expected_head:
-            raise ValueError(
-                f"{target} moved since this check-in was prepared (expected head "
-                f"{expected_head[:12] or 'empty'}, found {head[:12] or 'empty'}); "
-                "read the latest check-in and write again"
-            )
-        ledger.append("checkin", checkin.payload())
+    append_sidecar(path, "checkin", checkin.payload(), expected_head=expected_head, kind="check-in")
     return checkin
 
 
 def make_checkin(
-    plan: Study | Brief,
+    plan: Any,
     *,
     author: str,
     bottom_line: str,
@@ -217,7 +189,7 @@ def make_checkin(
 
 
 def record_checkin(
-    plan: Study | Brief,
+    plan: Any,
     *,
     author: str,
     bottom_line: str,

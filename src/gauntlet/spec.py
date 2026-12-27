@@ -240,7 +240,13 @@ class Study:
                 items = read_checkins(target)
                 checkin = items[-1] if items else None
         return render_review(
-            self, previous=previous, check_result=check_result, checkin=checkin, campaign=campaign, run_dir=run_dir
+            self,
+            previous=previous,
+            check_result=check_result,
+            checkin=checkin,
+            campaign=campaign,
+            run_dir=run_dir,
+            path=path,
         )
 
     def spec_payload(self) -> dict[str, Any]:

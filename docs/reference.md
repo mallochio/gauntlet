@@ -369,6 +369,17 @@ when:
 Resuming, rerunning the same spec, and a held-out split whose items are all new, even one that reuses item
 ids, all run. The record stores a short hash of each item, never the item. A campaign begun with an older
 version recorded only whole held-out splits, so partial overlap with that earlier work is not noticed.
+
+A new campaign can continue an older one with `Campaign(new).continue_from(old)` before it runs anything.
+It appends a `continued` link (the old campaign's path relative to the new one, and its record head) and
+copies the old campaign's used item hashes, held-out openings, explored items, and findings, labelling
+inherited runs with their origin campaign so a local run with the same name cannot match them. Opening a
+continued campaign finishes a copy interrupted between the link and the copied entries. `old` may
+itself continue another campaign: the whole chain is followed and verified. Continuing refuses a missing
+or damaged old record, a head that is not the old record's current head, or a cycle; opening a continued
+campaign later rechecks the chain, so a damaged, missing, or changed old record stops it too. Additions
+made to the old campaign after linking are not inherited; start a new campaign to continue the updated
+record. Approval is not copied: a changed brief needs its own approval in the new campaign.
 An incomplete last line of `campaign.jsonl`, left by a crash mid-write, is dropped and noted in the
 record. A run's own `ledger.jsonl` drops an incomplete last line the same way when it next opens, with no
 note, so the run resumes from its last complete record and matches an uninterrupted run byte for byte. A
@@ -441,25 +452,28 @@ name of every preflight check, the rules the runner enforces, and the spec hash.
 writes nothing. Hand it to a reviewer, or to a coding agent in place of a hand-written Markdown
 spec; the rules it lists are the ones `run_study` enforces.
 
-## `study.review()`, `brief.review()`, and check-ins
+## `study.review()`, `brief.review()`, `climb.review()`, and check-ins
 
-`study.sheet()` and `brief.sheet()` are the full agent-facing Markdown view. `study.review()` and
-`brief.review()` return a self-contained HTML page for a person: a generated bottom line, the task,
-what was done, what you need to understand, the latest agent check-in, next steps, boundaries, and
-technical details. It runs nothing and writes nothing. It is a deterministic projection of the spec,
-the campaign record (`campaign.jsonl`), every variant or study ledger, and the latest `CheckIn`; it
-reads real variants, rungs, verdicts, crashes, held-out openings, and cost units. Time and dollar
-spend are not recorded by Gauntlet, so the page says so rather than guessing. Pass `previous=` for a
-semantic diff of two drafts, `check_result=` for a dry-run report, and `campaign=` or `run_dir=` for a
-plain Study.
+`study.sheet()`, `brief.sheet()`, and `climb.sheet()` are the full agent-facing Markdown views.
+`study.review()`, `brief.review()`, and `climb.review()` return a self-contained HTML page for a
+person: a generated bottom line, the task, what was done, what you need to understand, the latest
+agent check-in, next steps, boundaries, and technical details. It runs nothing and writes nothing. It
+is a deterministic projection of the spec, the campaign record (`campaign.jsonl`), every variant or
+study ledger, and the latest `CheckIn`; it reads real variants, rungs, verdicts, crashes, held-out
+openings, and cost units. Recorded job dollars and duration come from `Campaign.record_spend` and are
+shown with their sources, separate from cost units; otherwise the page says they are not recorded.
+Pass `previous=` for a semantic diff of two drafts, `check_result=` for a dry-run report, and
+`campaign=` or `run_dir=` for a plain Study. A Climb page shows the start, tries with reasons and
+scores, kept or not, crashes, runs left, and the held-out result, and says the best development score
+is too high because it was picked for being high.
 
 A `CheckIn` is bounded agent-written commentary tied to one exact spec and a snapshot of every ledger
 in the campaign. It is stored apart from `campaign.jsonl`, in `checkins.jsonl` next to the campaign by
 default, or at `path=` (for example in the project's Git repository when the campaign lives on a
 shared volume). Writing one takes no campaign lock and leaves the campaign's hash chain untouched;
-the check-in file is itself hash-chained. `brief.checkin(...)` and `study.checkin(...)` append one and
-return it; `brief.checkins()` and `study.checkins()` read them oldest first. `CheckIn` and `Ask` are
-exported from `gauntlet`.
+the sidecar file is itself hash-chained. `brief.checkin(...)`, `study.checkin(...)`, and
+`climb.checkin(...)` append one and return it; `brief.checkins()`, `study.checkins()`, and
+`climb.checkins()` read them oldest first. `CheckIn` and `Ask` are exported from `gauntlet`.
 
 Fields: `author`, `at` (UTC time, filled when empty), `spec_hash`, `ledgers` (the snapshot),
 `bottom_line`, `what_changed`, `what_it_means`, `asks`, and `records`. Each field is limited to 600
@@ -475,6 +489,14 @@ when it is stale. The commentary is not enforced: nothing checks that its text m
 and an ask is a record for a person, not a permission check. `expected_head=` on `checkin(...)` makes
 an append refuse when `checkins.jsonl` moved past the head the writer expected; with no expected head
 the call uses the head it read before building the check-in. Use one writer per campaign.
+
+`Campaign.record_spend(job_id, dollars=..., seconds=..., source=..., path=None)` records a finished
+job's cost and duration once by job ID in the same sidecar file as check-ins (`checkins.jsonl` by
+default, or `path=`). Repeating the same job ID with the same values returns the stored record without
+appending; different values raise `ValueError`. `source` is required and labels where the numbers came
+from. The page shows "Recorded cost" and "Recorded duration" with their sources, separate from
+Gauntlet's cost units; core never imports or calls Compute. When the campaign lives on a shared volume
+such as `/data`, pass a `path=` in the project repository so recording a cost needs no job there.
 
 ## `Brief`: a lead's frozen plan and researchers' variants
 
@@ -498,9 +520,12 @@ before any idea runs a later rung. `open` says in words what the open settings d
   until a variant is promoted. Rerun the same command once the wait is over. A crashed run on a
   development rung also raises `BriefHoldError`, but keeps the crashed record and charges its cost;
   rerun the same command to retry only the crashed run, with counted runs and earlier rung gates kept.
-  A crash at the confirm rung ends the variant `INADMISSIBLE` and uses its one held-out look. A rung
-  that would take the campaign over its budget ends the variant `UNAFFORDABLE`; a variant other than
-  the promoted one that reaches the confirm rung ends `INADMISSIBLE`.
+  Each development run may be retried twice (three crashed records): after that the next crash records
+  and charges the run and ends the variant `INADMISSIBLE` with a retry-limit reason. A crash at the
+  confirm rung ends the variant `INADMISSIBLE` and uses its one held-out look. A rung that would take
+  the campaign over its budget ends the variant `UNAFFORDABLE`; a variant other than the promoted one
+  that reaches the confirm rung ends `INADMISSIBLE`. A changed brief in a continued campaign still
+  needs its own approval.
 - `brief.learned(variant, note)` records what an idea taught, most often why its kill rule fired.
 - `brief.promote(variant, by=name)` picks the one variant that faces the held-out data, after its
   last development rung passed. A second promotion is refused.
@@ -511,7 +536,7 @@ before any idea runs a later rung. `open` says in words what the open settings d
   differently from a costly one.
 - `brief.review()` renders the generated HTML review view for a person from the brief, its campaign,
   its variant ledgers, and the latest check-in; `brief.checkin(...)` appends a bounded `CheckIn`
-  commentary record. See [`study.review()`, `brief.review()`, and check-ins](#studyreview-briefreview-and-check-ins).
+  commentary record. See [`study.review()`, `brief.review()`, `climb.review()`, and check-ins](#studyreview-briefreview-climbreview-and-check-ins).
 
 The statistics do not change: only the promoted variant opens the held-out data, once. A `Study`
 built without a brief keeps its spec hash, since `variant` enters the hash only when set.
@@ -523,8 +548,9 @@ final_seeds=5, workers=1, harness=(), open_files=())` tries changes one after an
 `score(candidate, context)` has the same form as a Study's evaluator. `context.rung.label` is `"climb"` for a try
 and `"final"` for the held-out comparison, `context.rung.examples` is the split's size, and
 `context.rung.seeds` has no meaning. `harness` lists extra files to hash, such as data or config files, like a
-Study's `harness=`. `open_files` names files, such as a training script, that a try may change by declaring
-the file's new SHA-256 in its candidate; the list is frozen with the other settings.
+Study's `harness=`. `open_files` names existing files, such as a training script, whose in-place edits are
+refused mid-climb; to try a new version, put it in a new file and name that file and its SHA-256 in the
+candidate. The list is frozen with the other settings.
 
 - `climb.attempt(arm, reason=...)` scores one candidate on the development split and returns a `ClimbTry`
   with `score`, `kept`, and `problem`. The first attempt also scores the start. A try is kept when its mean
@@ -535,6 +561,10 @@ the file's new SHA-256 in its candidate; the list is frozen with the other setti
   seeds, which does not count the choice of held-out items. It returns `None`, and leaves the held-out split closed, while no try has
   beaten the start. After it opens the split, the climb takes no new tries.
 - `climb.remaining` is how many more tries fit in the budget. `climb.sheet()` renders the climb as Markdown.
+- `climb.review()` renders the generated HTML page for a person with the start, tries, reasons, scores,
+  kept or not, crashes, runs left, held-out result, and recorded spend, and states that the best
+  development score is too high because it was picked for being high. `climb.checkin(...)` and
+  `climb.checkins()` use the same bounded sidecar as a Brief, tied to `climb.spec_hash()`.
 - `workers` above 1 calls `score` for up to that many seeds of one try, or of `finish`'s held-out runs, at
   once in threads, under the [`workers=` rules](#parallel-evaluator-calls-workers): `score` must be
   thread-safe, and the campaign record gets the same entries with the same bytes as with one worker. Tries
@@ -554,8 +584,10 @@ capped loss if divergence should count as a bad score instead of a crash.
 **What is frozen.** The first attempt freezes every argument except `campaign` and `workers`. A later change raises
 `SpecChangedError`. It also freezes the SHA-256 of every project module that `score` reaches through its
 globals, of every file listed under `harness=` (a list of relative paths, or a mapping of path to pinned
-SHA-256), and of every file in `open_files`. An edit to a scoring module or `harness=` file is refused
-with a message naming the changed file, even if the try declares the new hash. As in a Study, data and
+SHA-256), and of every file in `open_files`. An edit to a scoring module, `harness=` file, or `open_files`
+file is refused with a message naming the changed file, even if the try declares the new hash. `attempt` and `finish`
+refuse changed tracked files; `sheet()` and `review()` still show the recorded progress with a warning
+naming the changed files. As in a Study, data and
 config files and modules imported only inside `score` are not seen automatically, so list them under
 `harness=`; an absolute path is refused. If training and scoring code share a module (an `open_files`
 file that is also a scoring module or `harness=` file), an edit is refused and the message says they
@@ -563,10 +595,18 @@ share it. A climb recorded by an earlier version without harness hashes stays re
 retroactively checked. A new `name` starts a new climb with a new budget.
 
 **Candidates.** Use plain JSON values or functions. `finish` rebuilds a JSON winner from the record; for any
-other candidate, call `attempt` with it first in that process. A try may change a file named in
-`open_files` by including its new SHA-256 in the try's candidate; Gauntlet records the accepted change
-with that try and refuses an undeclared edit naming the file. For example
-`Arm("slower", {"lr": 0.1, "train_sha": "..."})`.
+other candidate, call `attempt` with it first in that process. To try a different training script, put the
+new version in a new file, name that file and its SHA-256 in the candidate, and have `score` check that
+hash; this works in the same climb even when the new file is not in `open_files`. For example
+`Arm("slower", {"lr": 0.1, "train_file": "scripts/train_b.py", "train_sha": "..."})`. Changing an
+`open_files` file in place during a climb raises `SpecChangedError` before the try reserves runs, naming the
+file; restore it, put the new version in a new file, name that file and its SHA-256 in the candidate, and
+carry on in the same climb. Only a climb recorded by an earlier version that accepted an in-place edit needs
+a new climb: `finish()` refuses it before opening held-out data, and its review page says it cannot be
+finished, because it will not swap or restore files and the start and winner must be scored with the code
+they used. The first attempt freezes the open-file hashes on disk at that moment, so an edit made before the
+first attempt is part of the frozen start and every try; restore the original before the first attempt if
+the start should use it.
 
 **Seeds and margin.** In a simulation (not kept in this repository) with a fixed number of runs and no shortage of ideas, one seed with no
 margin ended higher than three seeds with a margin, although more than half of the changes it kept did
@@ -1152,7 +1192,7 @@ spent 7.0
 ['promote', 'promote', 'confirm']
 ```
 
-The event types are `registration`, `preflight`, `run`, `gate`, `sealed_open`, and `verdict`. Each record has a sequence number, the previous record's hash, and its own hash. Do
+The event types are `registration`, `preflight`, `run`, `gate`, `sealed_open`, and `verdict` in a run ledger. The campaign record also has `continued` for a campaign that continues an earlier one. The sidecar `checkins.jsonl` is its own hash-chained ledger with `checkin` and `spend` events. Each record has a sequence number, the previous record's hash, and its own hash. Do
 not edit the file by hand; a broken chain makes the study `INADMISSIBLE`.
 
 ## Other names in `gauntlet`
@@ -1256,8 +1296,12 @@ The constructor and the plan checks raise `ValueError` with a suggested fix. The
 - **Check-ins are commentary.** A `CheckIn` is a bounded note tied to a spec and a snapshot of the
   campaign and run ledgers, not evidence: nothing checks its text against the ledger, and asks are
   not enforced. Staleness counts records added to the campaign and its variant or study ledgers; a
-  ledger that was cut back or replaced is reported as missing. Time and dollar spend are not recorded
-  by Gauntlet, so the review page shows cost units and says what is not recorded.
+  ledger that was cut back or replaced is reported as missing. Recorded job dollars and duration are
+  supplied by the caller through `Campaign.record_spend`; Gauntlet does not verify them, and cost
+  units remain separate.
+- **Continuation depends on the linked records.** A continued campaign stores a relative link to its
+  old record and rechecks the chain when it opens; moving, changing, or damaging an old campaign stops
+  the new campaign until it is restored or a new campaign continues the updated record.
 - **A verdict is not a proof.** It is a decision under the declared model, data, and file hashes. It
   can be wrong if the assumptions are wrong, and it says nothing about whether the question was
   worth asking.

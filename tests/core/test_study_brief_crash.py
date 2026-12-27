@@ -121,6 +121,44 @@ def test_brief_sheet_shows_development_crashes_with_seed_error_and_cost(
     assert re.search(r"screen seed 0: .*CUDA out of memory.*\(cost 0\.0833333\)", sheet)
 
 
+def test_a_brief_development_run_stops_after_the_crash_retry_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    CRASH["calls"].clear()
+    CRASH["at"] = ("screen", "big", 0)
+    brief = _approved(tmp_path, monkeypatch, _crashing_evaluate)
+    variant = brief.variant(Arm("big", {"lift": 0.2, "steps": 5}), reason="more lift", kill_if="no gain")
+    for _ in range(2):
+        with pytest.raises(BriefHoldError, match=r"crashed.*CUDA out of memory"):
+            run_study(variant)
+    result = run_study(variant)
+    assert result.verdict is Verdict.INADMISSIBLE
+    assert "retry limit" in result.reason
+    assert CRASH["calls"].count(("screen", "big", 0)) == 3
+    assert run_study(variant).verdict is Verdict.INADMISSIBLE
+    assert CRASH["calls"].count(("screen", "big", 0)) == 3
+    ledger = _ledger(tmp_path)
+    assert sum(entry["payload"]["status"] == "crashed" for entry in ledger.events("run")) == 3
+    assert ledger.spent_budget() == pytest.approx(3.0 / 12.0)
+
+
+def test_an_honest_out_of_memory_fix_has_two_retries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    CRASH["calls"].clear()
+    CRASH["at"] = ("screen", "big", 0)
+    brief = _approved(tmp_path, monkeypatch, _crashing_evaluate)
+    variant = brief.variant(Arm("big", {"lift": 0.2, "steps": 5}), reason="more lift", kill_if="no gain")
+    for _ in range(2):
+        with pytest.raises(BriefHoldError, match=r"crashed.*CUDA out of memory"):
+            run_study(variant)
+    CRASH["at"] = None
+    with pytest.raises(BriefHoldError, match="promoted"):
+        run_study(variant)
+    ledger = _ledger(tmp_path)
+    assert ledger.last("verdict") is None
+    assert sum(entry["payload"]["status"] == "crashed" for entry in ledger.events("run")) == 2
+    assert ledger.run_records()["big|screen|0"]["status"] == "counted"
+
+
 def test_a_confirm_crash_in_a_brief_variant_stays_inadmissible_with_one_look(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

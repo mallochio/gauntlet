@@ -18,8 +18,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from gauntlet.checkin_state import continuation_chain, record_spend, relative_link, same_continuation
 from gauntlet.gates import Verdict
-from gauntlet.item_use import DEVELOPMENT, EXPLORED, HELD_OUT, note_items, note_split, notes, reuse_problem
+from gauntlet.item_use import DEVELOPMENT, EXPLORED, HELD_OUT, inherit, note_items, note_split, notes, reuse_problem
 from gauntlet.ledger import Ledger, LedgerIntegrityError, _unverified
 from gauntlet.preflight.core import held_out_content_digest, item_hashes
 from gauntlet.record_index import index
@@ -114,6 +115,7 @@ class Campaign:
             _lock(handle)
             self._open = _verified(self.path, tail=tail)
             try:
+                _verify_continuations(self.root, self._open)
                 yield self._open
             finally:
                 self._open = None
@@ -122,6 +124,26 @@ class Campaign:
         """Check the record now, so a damaged one stops a run before it writes anything to its study."""
         with self._record():
             pass
+
+    def continue_from(self, old: str | Path) -> None:
+        """Continue an earlier campaign: link to its record and inherit every used item and opening."""
+        old_root = Path(old)
+        records = continuation_chain(old_root)
+        link = relative_link(self.root, old_root)
+        with self._record() as record:
+            existing = record.events("continued")
+            if existing:
+                same_continuation(existing[0], link, records[0])
+            else:
+                head = records[0].entries[-1]["hash"] if records[0].entries else ""
+                record.append("continued", {"from": link, "head": head})
+            inherit(record, records)
+
+    def record_spend(
+        self, job_id: str, *, dollars: float, seconds: float, source: str, path: str | Path | None = None
+    ) -> dict[str, Any]:
+        """Record a finished job's dollars and duration once by job ID, labelled with its source."""
+        return record_spend(self.root, job_id, dollars=dollars, seconds=seconds, source=source, path=path)
 
     def explored(self, items: Iterable[Any], *, by: str) -> None:
         """Record items someone looked at, in the same form a Split would hold them; they are then refused as held-out data."""
@@ -195,6 +217,13 @@ class Campaign:
             outcome = open_split(claim)
             _record_openings(record, run, held_out, ledger)
             return outcome
+
+
+def _verify_continuations(root: Path, record: Ledger) -> None:
+    """Verify every campaign record a continuation links to, finishing an interrupted copy."""
+    if record.events("continued"):
+        chain = continuation_chain(root)
+        inherit(record, chain[1:])
 
 
 def _problem(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> str | None:

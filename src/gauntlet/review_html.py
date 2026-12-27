@@ -96,6 +96,11 @@ def is_brief(plan: Any) -> bool:
     return hasattr(plan, "study")
 
 
+def is_climb(plan: Any) -> bool:
+    """Return whether a plan is a Climb."""
+    return hasattr(plan, "final_seeds") and hasattr(plan, "score")
+
+
 def study_of(plan: Any) -> Any:
     """Return the Study behind a Study or Brief."""
     return plan.study if is_brief(plan) else plan
