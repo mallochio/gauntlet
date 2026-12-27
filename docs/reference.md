@@ -518,7 +518,7 @@ capped loss if divergence should count as a bad score instead of a crash.
 globals, of every file listed under `harness=` (a list of relative paths, or a mapping of path to pinned
 SHA-256), and of every file in `open_files`. An edit to a scoring module or `harness=` file is refused
 with a message naming the changed file, even if the try declares the new hash. As in a Study, data and
-config files and modules imported only inside a function are not seen automatically, so list them under
+config files and modules imported only inside `score` are not seen automatically, so list them under
 `harness=`; an absolute path is refused. If training and scoring code share a module (an `open_files`
 file that is also a scoring module or `harness=` file), an edit is refused and the message says they
 share it. A climb recorded by an earlier version without harness hashes stays readable and is not
