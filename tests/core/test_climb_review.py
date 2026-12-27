@@ -53,8 +53,9 @@ def test_climb_next_steps_with_no_tries_left_and_a_kept_try_says_to_finish(tmp_p
     assert _try(climb, "winner", 2.0).kept
     page = climb.review()
     assert "No try beat the start" not in page
-    assert "Decision needed" in page and "Ask the person who owns the question" in page
-    assert "climb.finish()" in page
+    assert "Decision needed" in page and "Run the final check on the unseen data now? Yes or no" in page
+    assert "It can only be done once" in page
+    assert "climb.finish()" not in page
 
 
 def test_climb_checkins_are_stored_and_tied_to_the_climb(tmp_path: Path) -> None:

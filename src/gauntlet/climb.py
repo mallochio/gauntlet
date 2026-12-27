@@ -146,11 +146,14 @@ class Climb:
     def _admitted(self, record: Ledger) -> ClimbRecord:
         """Freeze the settings on first use, and refuse a brief's campaign or held-out items already used."""
         state = self._read(record)
-        if state.winner is None and approval_of(record) is not None:
-            raise ValueError("this campaign runs only variants of its approved brief; give the climb its own campaign")
-        problem = reuse_problem(record, self._by, self.splits.held_out, opened=False)
-        if problem is not None:
-            raise ClimbStoppedError(problem)
+        if state.winner is None:
+            if approval_of(record) is not None:
+                raise ValueError(
+                    "this campaign runs only variants of its approved brief; give the climb its own campaign"
+                )
+            problem = reuse_problem(record, self._by, self.splits.held_out, opened=False)
+            if problem is not None:
+                raise ClimbStoppedError(problem)
         if state.settings is None:
             record.append("climb", {"climb": self.name, "settings": self._settings()})
             note_split(record, self._by, DEVELOPMENT, self.splits.dev)

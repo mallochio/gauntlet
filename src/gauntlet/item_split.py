@@ -11,7 +11,6 @@ from gauntlet.brief_rules import sha
 from gauntlet.campaign import Campaign
 from gauntlet.entities import Split, Splits
 from gauntlet.fingerprint import canonical_json
-from gauntlet.item_use import DEVELOPMENT
 from gauntlet.preflight.core import item_hashes
 from gauntlet.record_index import index
 from gauntlet.verdict import SpecChangedError
@@ -68,7 +67,7 @@ def _item_hash(item: Any, group_key: str | None) -> str:
 
 
 def _recorded_split(campaign: str | Path, name: str) -> tuple[str, set[str]] | None:
-    """Return a started climb's recorded splits hash and development item hashes."""
+    """Return a started climb's recorded splits hash and item hashes recorded before its first try."""
     holder = Campaign(campaign)
     if not holder.path.is_file():
         return None
@@ -81,11 +80,14 @@ def _recorded_split(campaign: str | Path, name: str) -> tuple[str, set[str]] | N
         recorded = started["settings"].get("splits")
         if not isinstance(recorded, str):
             return None
-        by = f"climb {name}"
+        starts = (entry for entry in record.entries if entry.get("event") == "climb_try_started")
+        first = next((entry["seq"] for entry in starts if entry["payload"].get("climb") == name), None)
+        if first is None:
+            return None
         hashes = {
             digest
-            for entry in record.events("items")
-            if entry["payload"].get("by") == by and entry["payload"].get("use") == DEVELOPMENT
+            for entry in record.entries
+            if entry.get("event") == "items" and entry["seq"] < first
             for digest in entry["payload"].get("items", [])
         }
         return recorded, hashes

@@ -211,15 +211,15 @@ def _climb_next_steps(climb: Any, record: Any) -> list[str]:
             "cannot be finished. Start a new climb with the new script in its own file."
         )
     elif record.winner is not None:
-        step = "No decision needed: the final check was interrupted. Run `climb.finish()` again to finish it."
+        step = "No decision needed: the final check was interrupted and needs to be run again to finish."
     elif record.ended and record.ended[-1].get("score") is None:
         step = "No decision needed: fix the crashed try and try again."
     elif left > 0:
         step = f"No decision needed yet: {left} more tries fit the budget. Keep trying changes."
     elif record.best is not None and record.best.name != climb.start.name:
         step = (
-            "Decision needed: the budget for tries is spent and a change beats the start. Ask the person "
-            "who owns the question whether to open the unseen data with `climb.finish()`."
+            "Decision needed: the budget for tries is spent and a change beats the start. Run the final "
+            "check on the unseen data now? Yes or no. It can only be done once."
         )
     else:
         step = "No decision needed: no change beat the start, so the unseen data stays closed."

@@ -6,7 +6,7 @@ import html
 from typing import TYPE_CHECKING, Any
 
 from gauntlet.progress import BriefProgress, StudyProgress, VariantProgress
-from gauntlet.review_html import checks_table, esc, inline, is_brief
+from gauntlet.review_html import checks_table, esc, flat_range, inline, is_brief
 
 if TYPE_CHECKING:
     from gauntlet.study_check import StudyCheck
@@ -250,7 +250,7 @@ def _climb_result_section(record: Any) -> list[str]:
         state = "Not opened yet." if record.winner is None else "Opened but not finished; call `finish()` again."
         lines.append(f"<p>{esc(state)}</p>")
     else:
-        same = result.ci_low == result.ci_high
+        same = flat_range(result)
         spread = (
             "the same gain on every repeat, so there is no range"
             if same

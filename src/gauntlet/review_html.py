@@ -132,6 +132,12 @@ def _unseen_label(climb: Any, record: Any) -> str:
     return f"{count} unseen {noun}{'' if count == 1 else 's'}"
 
 
+def flat_range(result: Any) -> bool:
+    """Return whether a confidence range is negligible next to the size of the scores."""
+    scale = max(abs(result.start_score), abs(result.winner_score), abs(result.gain), 1e-12)
+    return abs(result.ci_high - result.ci_low) <= scale * 1e-9
+
+
 def unseen_line(climb: Any, record: Any) -> str:
     """Return the plain status of the climb's result on unseen data."""
     size = _unseen_label(climb, record)
@@ -141,7 +147,7 @@ def unseen_line(climb: Any, record: Any) -> str:
         return f"Unseen data is not opened yet ({size})"
     if record.result.ci_low <= 0 <= record.result.ci_high:
         return f"On unseen data ({size}), the result does not show a clear improvement"
-    if record.result.ci_low == record.result.ci_high:
+    if flat_range(record.result):
         return (
             f"On unseen data ({size}), the gain is {record.result.gain:+.4g}, but the repeats gave the same score, "
             "so they cannot show how certain the gain is"

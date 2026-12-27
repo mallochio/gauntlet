@@ -563,10 +563,11 @@ split and the split is recorded in the frozen settings and item hashes. Use `gro
 rows that share a field or attribute, such as a document id: every item in one group stays on the same
 side. A group with any item already used or explored in the campaign stays in development and cannot be
 held out. Once a climb has started, a fresh `Climb` rebuilds the split from the recorded split hash and
-development item hashes instead of choosing again; changed items raise `SpecChangedError`, and held-out
-items that something else used or explored are refused. If there are fewer than two groups, a `group_key`
-is missing, or no unused group is left before the climb starts, Climb raises `ValueError` saying why.
-Pass `splits=` for a custom split.
+every item hash recorded before its first try instead of choosing again, so practice items explored
+earlier or used by an earlier climb in the campaign stay on the practice side; changed items raise
+`SpecChangedError`, and held-out items that something else used or explored are refused. If there are
+fewer than two groups, a `group_key` is missing, or no unused group is left before the climb starts,
+Climb raises `ValueError` saying why. Pass `splits=` for a custom split.
 
 - `climb.attempt(arm, reason=...)` scores one candidate on the development split and returns a `ClimbTry`
   with `score`, `kept`, and `problem`. The first attempt also scores the start. A try is kept when its mean
@@ -578,10 +579,11 @@ Pass `splits=` for a custom split.
   beaten the start. After it opens the split, the climb takes no new tries.
 - `climb.remaining` is how many more tries fit in the budget. `climb.sheet()` renders the climb as Markdown.
 - `climb.review()` renders a page for a person who has never used Gauntlet: the goal, the one decision
-  needed directly under the bottom line, what was tried, the best result so far on practice data, whether
-  it held up on unseen data, and the cost. The bottom line gives the number of unseen items, or groups
-  when `group_key` is set, and warns when equal repeats cannot show how certain a gain is. Hashes, seed
-  settings, split names and fingerprints, and tracked files are under Technical details.
+  needed directly under the bottom line in plain words for the person, what was tried, the best result so
+  far on practice data, whether it held up on unseen data, and the cost. The bottom line gives the number
+  of unseen items, or groups when `group_key` is set, and warns when the repeats give the same score or a
+  range negligible next to the scores, so they cannot show how certain a gain is. Hashes, seed settings,
+  split names and fingerprints, and tracked files are under Technical details.
   `climb.checkin(...)` and `climb.checkins()` use the same bounded sidecar as a Brief, tied to
   `climb.spec_hash()`.
 - `workers` above 1 calls `score` for up to that many seeds of one try, or of `finish`'s held-out runs, at

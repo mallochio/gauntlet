@@ -168,3 +168,78 @@ def test_a_started_items_climb_refuses_held_out_explored_by_another(tmp_path: Pa
     fresh = _reopen(root, _score, items)
     with pytest.raises(ClimbStoppedError, match="already used"):
         fresh.attempt(Arm("b", {"value": 2.0}), reason="it may help")
+
+
+def _interrupting(stopped: list[bool]) -> Any:
+    """Return a scorer that interrupts once on the final check, then adds a seed offset."""
+
+    def score(candidate: dict[str, Any], context: RunContext) -> dict[str, float]:
+        if context.rung.label == "final" and context.seed == 1 and not stopped:
+            stopped.append(True)
+            raise KeyboardInterrupt()
+        return {"score": float(candidate.get("value", 0.0)) + 0.1 * context.seed}
+
+    return score
+
+
+def _prepared_case(case: str, tmp_path: Path) -> Any:
+    """Return a factory for a climb whose campaign already holds explored or earlier-climb items."""
+    items = _items(5, 2)
+    root = tmp_path / "campaign"
+    name = "climb"
+    if case == "some":
+        Campaign(root).explored(items[:2], by="agent")
+    elif case == "all":
+        preview = Climb(score=_score, items=items, group_key="doc", budget=20, campaign=root)
+        Campaign(root).explored(preview.splits.dev.items, by="agent")
+    else:
+        name = "second"
+        first = Climb(name="first", score=_score, items=items, group_key="doc", budget=20, campaign=root)
+        first.attempt(Arm("a", {"value": 1.0}), reason="first climb")
+
+    def make(score: Any) -> Climb:
+        return Climb(name=name, score=score, items=items, group_key="doc", budget=20, campaign=root)
+
+    return make
+
+
+@pytest.mark.parametrize("case", ["some", "all", "second"])
+def test_reopening_works_after_explored_or_earlier_climb_use(tmp_path: Path, case: str) -> None:
+    make = _prepared_case(case, tmp_path)
+    stopped: list[bool] = []
+    climb = make(_interrupting(stopped))
+    assert climb.attempt(Arm("better", {"value": 2.0}, change="higher"), reason="it may help").kept
+    after = make(_interrupting(stopped))
+    assert after.splits == climb.splits
+    assert "What was tried" in after.review()
+    with pytest.raises(KeyboardInterrupt):
+        after.finish()
+    interrupted = make(_interrupting(stopped))
+    assert interrupted.splits == climb.splits
+    assert "final check was interrupted" in interrupted.review()
+    result = interrupted.finish()
+    assert result is not None
+    finished = make(_interrupting(stopped))
+    assert finished.splits == climb.splits
+    assert finished.finish() == result
+    assert "Unseen data result" in finished.review()
+
+
+def test_a_tiny_rounded_range_is_treated_as_no_width(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    items = tuple({"doc": f"d{index // 3}", "row": index, "value": 1.0 + (index % 7) * 0.1} for index in range(24))
+
+    def score(candidate: dict[str, Any], context: RunContext) -> dict[str, float]:
+        rows = context.split.items
+        total = sum(candidate.get("shift", 0.0) + row["value"] + 0.01 * context.seed for row in rows)
+        return {"score": total / len(rows)}
+
+    climb = Climb(score=score, items=items, group_key="doc", budget=14)
+    assert climb.attempt(Arm("better", {"shift": 1.5}, change="higher"), reason="it may help").kept
+    result = climb.finish()
+    assert result is not None and result.ci_low != result.ci_high
+    assert abs(result.ci_high - result.ci_low) < 1e-9
+    page = climb.review()
+    assert "95% range" not in page
+    assert "the same gain on every repeat" in page
+    assert "cannot show how certain" in page
