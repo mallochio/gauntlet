@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import math
+import os
+import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from gauntlet.ledger import Ledger
+from gauntlet.ledger import Ledger, LedgerIntegrityError
+
+if sys.platform != "win32":
+    import fcntl
 
 CHECKIN_FILE = "checkins.jsonl"
 
@@ -43,6 +50,64 @@ def open_complete(path: Path) -> Ledger:
     data = path.read_bytes()
     complete = data[: data.rfind(b"\n") + 1]
     return Ledger._reopen(path, complete)
+
+
+def _continuation_record(root: Path) -> Ledger:
+    """Open a campaign record for continuation, refusing a missing or damaged one."""
+    path = root / "campaign.jsonl"
+    if not path.is_file():
+        raise FileNotFoundError(f"the campaign to continue has no campaign.jsonl: {path}")
+    try:
+        return open_complete(path)
+    except LedgerIntegrityError as exc:
+        raise LedgerIntegrityError(f"the campaign to continue fails its check: {path} ({exc})") from exc
+
+
+def relative_link(root: Path, old: Path) -> str:
+    """Return the path from ``root`` to ``old``, relative when possible."""
+    try:
+        return Path(os.path.relpath(old.resolve(), root.resolve())).as_posix()
+    except ValueError:
+        return str(old.resolve())
+
+
+def same_continuation(entry: dict[str, Any], link: str, old: Ledger) -> None:
+    """Return if an existing continuation matches, or refuse a different one or a cut-back old record."""
+    payload = entry["payload"]
+    if payload.get("from") != link:
+        raise ValueError(f"this campaign already continues {payload.get('from')}; use a new campaign")
+    head = str(payload.get("head", ""))
+    if head and head not in {item["hash"] for item in old.entries}:
+        raise LedgerIntegrityError(
+            f"the continued campaign no longer holds its recorded head {head[:12]}; it was cut back or replaced"
+        )
+
+
+def continuation_chain(root: str | Path, seen: set[Path] | None = None) -> list[Ledger]:
+    """Return each verified campaign record from ``root`` back through its continuation links."""
+    root_path = Path(root)
+    resolved = root_path.resolve()
+    seen = set() if seen is None else seen
+    if resolved in seen:
+        raise ValueError(f"campaign continuation forms a cycle at {root_path}")
+    seen.add(resolved)
+    record = _continuation_record(root_path)
+    records = [record]
+    for entry in record.events("continued"):
+        payload = entry["payload"]
+        link = str(payload.get("from", ""))
+        if not link:
+            raise LedgerIntegrityError(f"campaign continuation in {root_path} has no source campaign")
+        old_root = Path(link) if Path(link).is_absolute() else root_path / link
+        old_records = continuation_chain(old_root, seen)
+        head = str(payload.get("head", ""))
+        if head and head not in {item["hash"] for item in old_records[0].entries}:
+            raise LedgerIntegrityError(
+                f"the continued campaign {old_root} no longer holds its recorded head {head[:12]}; "
+                "it was cut back or replaced"
+            )
+        records.extend(old_records)
+    return records
 
 
 def ledger_files(plan: Any, campaign: str | Path | None = None, run_dir: str | Path | None = None) -> dict[str, Path]:
@@ -102,6 +167,11 @@ def records_since(
     return since, missing
 
 
+def sidecar_path(root: str | Path, path: str | Path | None = None) -> Path:
+    """Return the sidecar file for a campaign root: path, or checkins.jsonl in the root."""
+    return Path(path) if path is not None else Path(root) / CHECKIN_FILE
+
+
 def checkins_path(
     plan: Any,
     campaign: str | Path | None = None,
@@ -113,9 +183,9 @@ def checkins_path(
         return Path(path)
     root = campaign_of(plan, campaign, run_dir)
     if root is not None:
-        return root / CHECKIN_FILE
+        return sidecar_path(root)
     if run_dir is not None:
-        return Path(run_dir) / CHECKIN_FILE
+        return sidecar_path(run_dir)
     raise ValueError("a check-in needs a campaign, a run directory, or an explicit path")
 
 
@@ -125,3 +195,102 @@ def checkins_head(path: Path) -> str:
         return ""
     entries = open_complete(path).entries
     return entries[-1]["hash"] if entries else ""
+
+
+def append_sidecar(
+    path: str | Path, event: str, payload: dict[str, Any], *, expected_head: str | None = None, kind: str = "record"
+) -> None:
+    """Append one record to a sidecar ledger under a local lock, refusing a moved expected head."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("a", encoding="utf-8") as handle:
+        if sys.platform != "win32":
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        data = target.read_bytes()
+        complete = data[: data.rfind(b"\n") + 1]
+        if len(complete) != len(data):
+            with target.open("r+b") as writer:
+                writer.truncate(len(complete))
+        ledger = Ledger._reopen(target, complete)
+        head = ledger.entries[-1]["hash"] if ledger.entries else ""
+        if expected_head is not None and head != expected_head:
+            raise ValueError(
+                f"{target} moved since this {kind} was prepared (expected head "
+                f"{expected_head[:12] or 'empty'}, found {head[:12] or 'empty'}); "
+                "read the latest record and write again"
+            )
+        ledger.append(event, payload)
+
+
+def read_spend(path: str | Path) -> list[dict[str, Any]]:
+    """Read every recorded spend entry from a sidecar file, oldest first."""
+    target = Path(path)
+    if not target.is_file():
+        return []
+    ledger = open_complete(target)
+    return [dict(entry["payload"]) for entry in ledger.events("spend")]
+
+
+def spend_records(
+    plan: Any,
+    campaign: str | Path | None = None,
+    run_dir: str | Path | None = None,
+    path: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    """Return recorded spend from a plan's sidecar file, or an empty list when it has none."""
+    try:
+        target = checkins_path(plan, campaign, run_dir, path)
+    except ValueError:
+        return []
+    return read_spend(target)
+
+
+def _non_negative(label: str, value: Any) -> float:
+    """Return a finite non-negative number for a spend field, refusing booleans and text."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)) or value < 0:
+        raise ValueError(f"{label} must be a finite number of at least 0, got {value!r}")
+    return float(value)
+
+
+def _check_spend(
+    existing: dict[str, Any] | None, job: str, cost: float, duration: float, origin: str
+) -> dict[str, Any] | None:
+    """Return an identical existing spend record, or refuse a changed repeat for the same job."""
+    if existing is None:
+        return None
+    same = (float(existing.get("dollars", 0)), float(existing.get("seconds", 0)), existing.get("source"))
+    if same != (cost, duration, origin):
+        raise ValueError(f"job {job!r} is already recorded with different cost or duration")
+    return existing
+
+
+def record_spend(
+    root: str | Path,
+    job_id: str,
+    *,
+    dollars: float,
+    seconds: float,
+    source: str,
+    path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Record a finished job's dollars and duration once by job ID, labelled with its source."""
+    job, origin = job_id.strip(), source.strip()
+    if not job:
+        raise ValueError("record_spend needs a non-empty job_id")
+    if not origin:
+        raise ValueError("record_spend needs a source saying where the cost and duration came from")
+    cost, duration = _non_negative("dollars", dollars), _non_negative("seconds", seconds)
+    target = sidecar_path(root, path)
+    existing = next((item for item in read_spend(target) if item.get("job_id") == job), None)
+    repeated = _check_spend(existing, job, cost, duration, origin)
+    if repeated is not None:
+        return repeated
+    payload = {
+        "job_id": job,
+        "dollars": cost,
+        "seconds": duration,
+        "source": origin,
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    append_sidecar(target, "spend", payload, kind="spend record")
+    return payload

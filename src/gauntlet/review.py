@@ -11,11 +11,22 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from gauntlet.checkin import CheckIn
+from gauntlet.checkin_state import spend_records
 from gauntlet.progress import BriefProgress, StudyProgress, brief_progress, study_progress
 from gauntlet.review_diff import diff_rows, diff_section
-from gauntlet.review_html import STYLE, esc, inline, is_brief, study_of
-from gauntlet.review_progress import what_done
-from gauntlet.review_sections import boundaries, checkin_section, details_section, understand
+from gauntlet.review_html import STYLE, esc, inline, is_brief, is_climb, study_of
+from gauntlet.review_progress import climb_runs_left, climb_what_done, what_done
+from gauntlet.review_sections import (
+    boundaries,
+    checkin_section,
+    climb_boundaries,
+    climb_details,
+    climb_header,
+    climb_task,
+    climb_understand,
+    details_section,
+    understand,
+)
 
 if TYPE_CHECKING:
     from gauntlet.study_check import StudyCheck
@@ -170,6 +181,70 @@ def _task_section(plan: Any, study: Any, previous: Any | None) -> list[str]:
     return lines + diff_section(diff_rows(plan, previous), previous)
 
 
+def _climb_bottom_line(climb: Any, record: Any) -> str:
+    """Return a one-sentence generated bottom line for a climb."""
+    if not record.begun:
+        lead = "Climb ready; no tries have run yet."
+    else:
+        parts = [f"{record.spent} of {climb.budget} scoring runs used", f"{climb_runs_left(climb, record)} tries left"]
+        if record.best is not None:
+            parts.append(f"best development score {record.best.score:.6g} ({record.best.name})")
+        if record.winner is not None:
+            parts.append(f"{record.winner} opened held-out data")
+        if record.result is not None:
+            parts.append(f"gain {record.result.gain:+.4g}")
+        crashes = sum(1 for entry in record.tries if entry.score is None)
+        if crashes:
+            parts.append(f"{crashes} crashed")
+        lead = "Climb: " + "; ".join(parts) + "."
+    return f"<p><b>Bottom line</b> {inline(lead)}</p>"
+
+
+def _climb_next_steps(climb: Any, record: Any) -> list[str]:
+    """Render the next step for a climb from its record."""
+    left = climb_runs_left(climb, record)
+    if not record.begun:
+        steps = ["Score the start and the first try with `climb.attempt(Arm(...), reason=...)`."]
+    elif record.result is not None:
+        steps = ["Report the held-out result; start a new climb for a new question."]
+    elif record.winner is not None:
+        steps = ["Call `climb.finish()` to score the start and the winner on held-out data once."]
+    elif record.ended and record.ended[-1].get("score") is None:
+        steps = ["Fix the crashed try and attempt the same name again."]
+    elif left > 0:
+        steps = [
+            f"Attempt another change; {left} tries fit the remaining budget, or call `climb.finish()` "
+            "once a try beats the start."
+        ]
+    else:
+        steps = ["No try beat the start, so `finish()` leaves held-out data closed; report that or start a new climb."]
+    return ["<h2>Next steps</h2>", *(f"<p>{inline(step)}</p>" for step in steps)]
+
+
+def render_climb_review(
+    climb: Any,
+    record: Any,
+    *,
+    checkin: CheckIn | None = None,
+    path: str | Path | None = None,
+) -> str:
+    """Return a self-contained HTML review view for a Climb."""
+    spend = spend_records(climb, path=path)
+    lines = [
+        *_page_head(climb),
+        *climb_header(climb),
+        _climb_bottom_line(climb, record),
+        *climb_task(climb),
+        *climb_what_done(climb, record),
+        *climb_understand(climb),
+        *checkin_section(climb, checkin, None, None),
+        *_climb_next_steps(climb, record),
+        *climb_boundaries(climb, record, spend),
+        *climb_details(climb),
+    ]
+    return "\n".join([*lines, "</main></body></html>"]) + "\n"
+
+
 def render_review(
     plan: Any,
     *,
@@ -178,11 +253,15 @@ def render_review(
     checkin: CheckIn | None = None,
     campaign: str | Path | None = None,
     run_dir: str | Path | None = None,
+    path: str | Path | None = None,
 ) -> str:
-    """Return a self-contained HTML review view for a Study or Brief."""
+    """Return a self-contained HTML review view for a Study, Brief, or Climb."""
+    if is_climb(plan):
+        return plan.review(checkin=checkin, path=path)
     study = study_of(plan)
     progress = brief_progress(plan) if is_brief(plan) else None
     state = study_progress(plan, campaign=campaign, run_dir=run_dir) if not is_brief(plan) else None
+    spend = spend_records(plan, campaign=campaign, run_dir=run_dir, path=path)
     lines = [
         *_page_head(study),
         *_header(plan, study, progress),
@@ -192,7 +271,7 @@ def render_review(
         *understand(study, check_result),
         *checkin_section(plan, checkin, campaign, run_dir),
         *_next_steps(plan, progress, state, check_result),
-        *boundaries(plan, study, progress, state),
+        *boundaries(plan, study, progress, state, spend),
         *details_section(plan, study),
     ]
     return "\n".join([*lines, "</main></body></html>"]) + "\n"

@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from gauntlet.brief_rules import sha
+from gauntlet.campaign import Campaign
 from gauntlet.item_use import notes
 from gauntlet.ledger import Ledger
 from gauntlet.ledger_parse import _Record
-from gauntlet.run_result import REASON_TEXT_LIMIT, shown
+from gauntlet.run_result import REASON_TEXT_LIMIT, normalized, result_problem, shown
+from gauntlet.spec import Arm, Claim, RunContext, as_evaluation_result
+from gauntlet.synthetic import Rung
+from gauntlet.verdict import ClimbStoppedError
 
 if TYPE_CHECKING:
     from gauntlet.climb import Climb
-    from gauntlet.spec import Arm
 
 _EVENTS = ("climb", "climb_opened", "climb_result", "climb_try_started", "climb_try", "climb_final_run")
 _READ: dict[tuple[str, str], tuple[int, str, dict[str, list[dict[str, Any]]], list[ClimbTry]]] = {}
@@ -134,6 +138,75 @@ def is_plain(candidate: Any) -> bool:
         return json.loads(json.dumps(candidate, allow_nan=False)) == candidate
     except (TypeError, ValueError, RecursionError):
         return False
+
+
+def score_seed(climb: Any, arm: Any, label: str, seed: int) -> tuple[float | None, str]:
+    """Score one candidate at one seed; return its score, or None and why it crashed."""
+    split = climb.splits.dev if label == "climb" else climb.splits.held_out
+    role = "screen" if label == "climb" else "confirm"
+    rung = Rung(label, 1.0, max(2, split.size), 2, 1.0, role)
+    where = f"arm {arm.name}, seed {seed}"
+    try:
+        result = normalized(as_evaluation_result(climb.score(arm.candidate, RunContext(rung, arm, seed, split))))
+        problem = result_problem(Claim(metric=climb.metric), result, label, {})
+        return (None, f"{where}: {problem}") if problem else (float(result.metrics[climb.metric]), "")
+    except Exception as exc:
+        return None, f"{where}: {type(exc).__name__}: {shown(exc, str)}"
+
+
+def check_open(climb: Any, state: ClimbRecord) -> None:
+    """Refuse a new try once the climb is finished or its budget cannot pay for one."""
+    if state.winner is not None:
+        raise ClimbStoppedError(f"climb {climb.name!r} already opened its held-out data, so it takes no new tries")
+    left = climb.budget - climb.reserve - state.spent
+    if left < climb.seeds:
+        raise ClimbStoppedError(
+            f"the budget is spent: {left} runs are left for tries and one takes {climb.seeds}. "
+            f"Call finish(), which has {climb.reserve} runs held back"
+        )
+
+
+def gain(climb: Any, old: float, new: float) -> float:
+    """Return how much better ``new`` is than ``old``, in the metric's direction."""
+    return new - old if climb.direction == "higher" else old - new
+
+
+def beats(climb: Any, score: float, best: ClimbTry | None) -> bool:
+    """Return whether a score beats the best so far by more than the margin."""
+    return best is None or best.score is None or gain(climb, best.score, score) > climb.margin
+
+
+def winner_arm(climb: Any, state: ClimbRecord, name: str) -> Arm:
+    """Return the winner's arm, from this process or rebuilt from the record."""
+    started = state.candidate(name)
+    arm = climb._arms.get(name)
+    if arm is not None and sha(arm.candidate) == started["candidate_hash"]:
+        return arm
+    if "candidate" in started:
+        return Arm(name, started["candidate"])
+    raise ValueError(
+        f"the winner {name!r} is not plain JSON, so it cannot be rebuilt from the record. Call attempt() with it "
+        "first, which returns its stored score, then finish()"
+    )
+
+
+def record_final_run(climb: Any, side: str, arm: Arm, seed: int, ran: Any) -> None:
+    """Make and record one held-out run, or what the scorer returned for it in a worker; stop on a crash."""
+    score, problem = (ran or partial(score_seed, climb, arm, "final", seed))()
+    with Campaign(climb.campaign)._record() as record:
+        run = {"climb": climb.name, "arm": side, "seed": seed, "score": score, "problem": problem}
+        record.append("climb_final_run", run)
+    if score is None:
+        raise ClimbStoppedError(f"a held-out run crashed: {problem}. Fix the cause and call finish() again")
+
+
+def climb_record_for_review(climb: Any) -> ClimbRecord:
+    """Return the climb's record for a read-only page, or an empty record when it has not started."""
+    campaign = Campaign(climb.campaign)
+    if not campaign.path.is_file():
+        return ClimbRecord(None, [], [], None, [], None)
+    with campaign._record() as current:
+        return climb._read(current)
 
 
 def _cell(text: str) -> str:

@@ -250,4 +250,4 @@ class Brief:
         if checkin is None:
             items = self.checkins(path=path)
             checkin = items[-1] if items else None
-        return render_review(self, previous=previous, check_result=check_result, checkin=checkin)
+        return render_review(self, previous=previous, check_result=check_result, checkin=checkin, path=path)

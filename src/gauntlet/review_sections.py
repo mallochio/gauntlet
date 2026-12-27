@@ -10,6 +10,7 @@ from gauntlet.checkin import CheckIn
 from gauntlet.fingerprint import canonical_json
 from gauntlet.progress import BriefProgress, StudyProgress
 from gauntlet.review_html import esc, inline, is_brief, num, short, table
+from gauntlet.review_progress import climb_runs_left
 
 if TYPE_CHECKING:
     from gauntlet.study_check import StudyCheck
@@ -72,8 +73,28 @@ def ladder(study: Any) -> str:
     return table(["Rung", "Compute", "Split", "Seeds", "Items", "Full cost"], rows, {1, 3, 4, 5})
 
 
-def boundary_facts(plan: Any, study: Any, progress: BriefProgress | None, state: StudyProgress | None) -> str:
-    """Render budget, spend, evaluations, held-out status, and missing time and money fields."""
+def spend_facts(spend: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """Return recorded dollar cost and duration totals with their sources, separate from cost units."""
+    if not spend:
+        return [("Recorded cost", "none recorded"), ("Recorded duration", "none recorded")]
+    dollars = sum(float(item.get("dollars", 0.0)) for item in spend)
+    seconds = sum(float(item.get("seconds", 0.0)) for item in spend)
+    sources = sorted({str(item.get("source", "")) for item in spend if item.get("source")})
+    origin = f"from {', '.join(sources)}; {len(spend)} job{'s' if len(spend) != 1 else ''}"
+    return [
+        ("Recorded cost", f"{dollars:.2f} dollars {origin}"),
+        ("Recorded duration", f"{num(seconds)} seconds {origin}"),
+    ]
+
+
+def boundary_facts(
+    plan: Any,
+    study: Any,
+    progress: BriefProgress | None,
+    state: StudyProgress | None,
+    spend: list[dict[str, Any]] | None = None,
+) -> str:
+    """Render budget, spend, evaluations, held-out status, and recorded job totals."""
     budget = plan.budget if is_brief(plan) else study.ladder.budget
     spent = progress.spent if progress is not None else (state.state.spent if state is not None else 0.0)
     counted = progress.counted if progress is not None else (state.state.counted if state is not None else 0)
@@ -87,8 +108,7 @@ def boundary_facts(plan: Any, study: Any, progress: BriefProgress | None, state:
         ("Remaining", remaining),
         ("Evaluations", f"{counted} counted, {crashed} crashed"),
         ("Held-out", f"opened {opened} time(s)" if opened else "not opened"),
-        ("Time", "not recorded in Gauntlet records"),
-        ("Money", "not recorded; keep dollar limits in your job runner"),
+        *spend_facts(spend or []),
     ]
     cells = "".join(f'<div class="fact"><b>{esc(label)}</b>{esc(value)}</div>' for label, value in items)
     return f'<div class="facts">{cells}</div>'
@@ -104,9 +124,15 @@ def _brief_section(brief: Any) -> list[str]:
     ]
 
 
-def boundaries(plan: Any, study: Any, progress: BriefProgress | None, state: StudyProgress | None) -> list[str]:
+def boundaries(
+    plan: Any,
+    study: Any,
+    progress: BriefProgress | None,
+    state: StudyProgress | None,
+    spend: list[dict[str, Any]] | None = None,
+) -> list[str]:
     """Render the plan's ladder, spending and compute bounds, and researcher freedom."""
-    lines = ["<h2>Boundaries</h2>", ladder(study), boundary_facts(plan, study, progress, state)]
+    lines = ["<h2>Boundaries</h2>", ladder(study), boundary_facts(plan, study, progress, state, spend)]
     if is_brief(plan):
         lines += _brief_section(plan)
     return lines
@@ -179,3 +205,73 @@ def checkin_section(
         return []
     problem = checkin.problem(plan, campaign=campaign, run_dir=run_dir)
     return [*_checkin_header(checkin, problem), *_checkin_fields(checkin), *_checkin_asks(checkin)]
+
+
+def climb_header(climb: Any) -> list[str]:
+    """Render the climb name, metric, direction, and settings hash."""
+    margin = f" by more than {num(climb.margin)}" if climb.margin else ""
+    return [
+        f"<h1>{esc(climb.name)}</h1>",
+        f"<p>Climb toward the best <b>{esc(climb.metric)}</b> ({esc(climb.direction)} is better), "
+        f"seeds per try {esc(climb.seeds)}{esc(margin)}.</p>",
+        f'<p><span class="pill">Climb</span> <span class="muted">Spec hash '
+        f"<code>{esc(climb.spec_hash()[:12])}</code></span></p>",
+    ]
+
+
+def climb_task(climb: Any) -> list[str]:
+    """Render the climb's splits and starting point."""
+    dev, held_out = climb.splits.dev, climb.splits.held_out
+    start = climb.start
+    return [
+        "<h2>The task</h2>",
+        f"<p><b>Data</b> development <code>{esc(dev.name)}</code> ({dev.size} items); held-out "
+        f"<code>{esc(held_out.name)}</code> ({held_out.size} items), opened once by <code>finish()</code>.</p>",
+        f"<p><b>Start</b> <code>{esc(start.name)}</code>: {inline(start.change or repr(start.candidate))}</p>",
+    ]
+
+
+def climb_understand(climb: Any) -> list[str]:
+    """Render the climb's scoring facts and the warning about the best development score."""
+    items = [
+        ("Metric", f"{climb.metric}; {climb.direction} is better"),
+        ("Seeds per try", str(climb.seeds)),
+        ("Margin", num(climb.margin)),
+        ("Final seeds", str(climb.final_seeds)),
+        ("Budget", f"{climb.budget} scoring runs"),
+    ]
+    cells = "".join(f'<div class="fact"><b>{esc(label)}</b>{esc(value)}</div>' for label, value in items)
+    return [
+        "<h2>What you need to understand</h2>",
+        f'<div class="facts">{cells}</div>',
+        "<p><b>Development scores only choose what to keep.</b> The best one is too high because it was picked "
+        "for being high, and a kept change is not evidence that the change works. Report the held-out result.</p>",
+    ]
+
+
+def climb_boundaries(climb: Any, record: Any, spend: list[dict[str, Any]] | None = None) -> list[str]:
+    """Render the climb's scoring-run budget, held-out status, and recorded spend."""
+    opened = record.winner is not None or bool(record.final_runs) or record.result is not None
+    items = [
+        ("Budget", f"{climb.budget} scoring runs"),
+        ("Runs used", f"{record.spent} scoring runs"),
+        ("Runs left", f"{climb_runs_left(climb, record)} for tries"),
+        ("Held back", f"{climb.reserve} for finish()"),
+        ("Held-out", "opened" if opened else "not opened"),
+        *spend_facts(spend or []),
+    ]
+    cells = "".join(f'<div class="fact"><b>{esc(label)}</b>{esc(value)}</div>' for label, value in items)
+    return ["<h2>Boundaries</h2>", f'<div class="facts">{cells}</div>']
+
+
+def climb_details(climb: Any) -> list[str]:
+    """Render the climb's settings hash and harness files in a closed details block."""
+    harness = climb._settings().get("harness", {})
+    files = harness.get("hashes", {}) if isinstance(harness, dict) else {}
+    lines = [
+        "<details><summary>Technical details</summary>",
+        f"<p>Spec hash <code>{esc(climb.spec_hash())}</code></p>",
+        f"<p>Harness files <code>{esc(short(sorted(files), 400))}</code></p>",
+        "</details>",
+    ]
+    return lines

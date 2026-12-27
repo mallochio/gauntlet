@@ -1,0 +1,51 @@
+"""The generated climb page shows tries, crashes, budget, held-out result, and check-ins."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from test_climb import Scorer, _climb, _try
+
+from gauntlet import Campaign
+
+
+def test_the_climb_review_shows_start_tries_crashes_runs_left_and_the_held_out_result(tmp_path: Path) -> None:
+    scorer = Scorer()
+    scorer.fail[("big", "dev", 1)] = MemoryError("out of memory")
+    climb = _climb(tmp_path, scorer, seeds=2, budget=20, final_seeds=2)
+    crashed = _try(climb, "big", 2.0)
+    assert crashed.score is None
+    assert _try(climb, "better", 3.0).kept
+    page = climb.review()
+    assert "tiny" in page
+    assert "Start" in page and "start" in page
+    assert "big" in page and "it may help" in page
+    assert "MemoryError: out of memory" in page
+    assert "kept" in page.lower()
+    assert "Runs left" in page
+    assert "too high because it was picked for being high" in page
+    assert "not opened" in page.lower()
+    result = climb.finish()
+    assert result is not None
+    Campaign(tmp_path).record_spend("job-1", dollars=1.5, seconds=120, source="compute-mcp")
+    page = climb.review()
+    assert "Held-out result" in page
+    assert "gain" in page.lower() and "better" in page
+    assert "1.50 dollars" in page and "120 seconds" in page and "compute-mcp" in page
+
+
+def test_climb_checkins_are_stored_and_tied_to_the_climb(tmp_path: Path) -> None:
+    climb = _climb(tmp_path, Scorer())
+    checkin = climb.checkin(
+        author="Amp",
+        bottom_line="Starting the climb.",
+        what_changed="No tries yet.",
+        what_it_means="The first attempt scores the start and a try.",
+    )
+    assert climb.checkins() == [checkin]
+    assert (tmp_path / "checkins.jsonl").is_file()
+    assert checkin.spec_hash == climb.spec_hash()
+    assert checkin.problem(climb) is None
+    assert "Starting the climb." in climb.review()
+    _try(climb, "a", 2.0)
+    assert "written before the last" in (checkin.problem(climb) or "")

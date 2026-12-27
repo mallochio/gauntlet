@@ -12,6 +12,7 @@ from gauntlet import (
     Ask,
     Brief,
     BriefHoldError,
+    Campaign,
     CheckIn,
     Claim,
     Ladder,
@@ -171,3 +172,32 @@ def test_the_review_view_shows_a_plain_study_run(tmp_path: Path) -> None:
     assert checkin.spec_hash == study.spec_hash()
     assert checkin.problem(study, run_dir=tmp_path) is None
     assert "The run finished." in study.review(run_dir=tmp_path)
+
+
+def test_a_finished_job_spend_is_recorded_once_and_shown_on_the_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    brief = _approved(tmp_path, monkeypatch)
+    campaign = Campaign(tmp_path)
+    first = campaign.record_spend("job-1", dollars=1.25, seconds=60, source="compute-mcp")
+    assert campaign.record_spend("job-1", dollars=1.25, seconds=60, source="compute-mcp") == first
+    with pytest.raises(ValueError, match="already recorded"):
+        campaign.record_spend("job-1", dollars=9.0, seconds=60, source="compute-mcp")
+    campaign.record_spend("job-2", dollars=2.5, seconds=90, source="provider invoice")
+    spend = [entry for entry in Ledger.open(tmp_path / "checkins.jsonl").entries if entry["event"] == "spend"]
+    assert [entry["payload"]["job_id"] for entry in spend] == ["job-1", "job-2"]
+    page = brief.review()
+    assert "Recorded cost" in page and "3.75 dollars" in page
+    assert "compute-mcp" in page and "provider invoice" in page
+    assert "Recorded duration" in page and "150 seconds" in page
+    assert "Spent" in page and "cost units" in page
+
+
+def test_a_spend_record_can_live_outside_a_remote_campaign(tmp_path: Path) -> None:
+    campaign_root = tmp_path / "data" / "campaign"
+    target = tmp_path / "repo" / "checkins.jsonl"
+    Campaign(campaign_root).record_spend("job-1", dollars=0.5, seconds=30, source="compute-mcp", path=target)
+    assert target.is_file() and not campaign_root.exists()
+    brief = Brief(study=_study(), campaign=campaign_root)
+    page = brief.review(path=target)
+    assert "0.50 dollars" in page and "compute-mcp" in page
