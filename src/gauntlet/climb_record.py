@@ -50,7 +50,7 @@ class ClimbResult:
 class ClimbRecord:
     """The entries of one climb, in the order they were written; ``tries`` holds every try that ended, as ``ended``."""
 
-    settings: dict[str, str] | None
+    settings: dict[str, Any] | None
     begun: list[dict[str, Any]]
     ended: list[dict[str, Any]]
     winner: str | None
@@ -116,11 +116,15 @@ class ClimbRecord:
         return {run["seed"]: run["score"] for run in runs if run["arm"] == arm and run["score"] is not None}
 
 
-def try_started(climb: str, arm: Arm, reason: str, runs: int) -> dict[str, Any]:
+def try_started(
+    climb: str, arm: Arm, reason: str, runs: int, harness: dict[str, str | None] | None = None
+) -> dict[str, Any]:
     """Return the entry that reserves a try's runs, with its candidate when the record can hold it."""
     entry = {"climb": climb, "name": arm.name, "reason": reason, "runs": runs}
     change = arm.change or shown(arm.candidate, limit=REASON_TEXT_LIMIT)
     entry |= {"change": change, "candidate_hash": sha(arm.candidate)}
+    if harness:
+        entry["harness"] = harness
     return {**entry, "candidate": arm.candidate} if is_plain(arm.candidate) else entry
 
 

@@ -265,8 +265,12 @@ class Ledger:
         return len(self.events("sealed_open"))
 
     def spent_budget(self) -> float:
-        """Return the compute charged by gate records."""
-        return sum(float(record.get("payload", {}).get("cost", 0.0)) for record in self.events("gate"))
+        """Return the compute charged by gate records and crashed-run charges."""
+        return sum(
+            float(record.get("payload", {}).get("cost", 0.0))
+            for event in ("gate", "charge")
+            for record in self.events(event)
+        )
 
 
 class MemoryLedger(Ledger):

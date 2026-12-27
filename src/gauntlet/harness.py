@@ -123,15 +123,17 @@ def file_unchanged(label: str, path: Path, expected_hash: str) -> PreflightCheck
     return PreflightCheck(f"core: {label} unchanged", frozen)
 
 
-def harness_checks(
+def harness_files(
     roots: Iterable[Any], listed: Iterable[str | Path] | Mapping[str | Path, str]
-) -> tuple[PreflightCheck, ...]:
-    """Return one hash check per discovered module and per listed file; a mapping pins each listed file's hash."""
+) -> dict[str, tuple[Path, str | None]]:
+    """Return each harness file's absolute path and pinned hash, by label; an unpinned file has ``None``."""
     pinned = dict(listed) if isinstance(listed, Mapping) else dict.fromkeys(listed)
     for path in pinned:
         if Path(path).is_absolute():
             raise ValueError(f"harness path {path} is absolute; write it relative to where you run the study")
-    files = {str(path): (Path(path).absolute(), expected) for path, expected in pinned.items()}
+    files: dict[str, tuple[Path, str | None]] = {
+        str(path): (Path(path).absolute(), expected) for path, expected in pinned.items()
+    }
     taken = {path.resolve() for path, _ in files.values()}
     for label, path in harness_modules(roots).items():
         if path in taken:
@@ -139,6 +141,14 @@ def harness_checks(
         if label in files:
             raise ValueError(f"harness file {label!r} has the same name as the imported module {label} at {path}")
         files[label] = (path, None)
+    return files
+
+
+def harness_checks(
+    roots: Iterable[Any], listed: Iterable[str | Path] | Mapping[str | Path, str]
+) -> tuple[PreflightCheck, ...]:
+    """Return one hash check per discovered module and per listed file; a mapping pins each listed file's hash."""
     return tuple(
-        file_unchanged(label, path, expected or file_sha256(path)) for label, (path, expected) in files.items()
+        file_unchanged(label, path, expected if expected is not None else file_sha256(path))
+        for label, (path, expected) in harness_files(roots, listed).items()
     )

@@ -17,7 +17,7 @@ from typing import Any
 
 from gauntlet.brief_rules import admit, before_rung
 from gauntlet.campaign import Campaign
-from gauntlet.checks import _budget_stop, _power_stop, _run_preflight, crash_verdict
+from gauntlet.checks import _budget_stop, _power_stop, _run_preflight, crash_verdict, recoverable_crash
 from gauntlet.deciding import decide
 from gauntlet.extension import extend_target, run_seeds
 from gauntlet.gate_ledger import last_gate_payload, terminal_gate
@@ -37,9 +37,9 @@ __all__ = ["StudyResult", "run_on_ledger", "run_study"]
 
 
 def _previous_crash(study: Study, ledger: Ledger, existing_runs: dict[str, dict[str, Any]]) -> StudyResult | None:
-    """Reject a ledger that already contains a crashed run."""
+    """Reject a ledger that already contains a crashed run, unless a Brief variant may retry a development crash."""
     for payload in existing_runs.values():
-        if payload.get("status") == "crashed":
+        if payload.get("status") == "crashed" and not recoverable_crash(study, ledger, payload):
             return crash_verdict(study, ledger, payload)
     return None
 
@@ -153,7 +153,7 @@ def _run_batches(
 ) -> StudyResult | None:
     """Run a prepared rung's seed batches, gating after each and extending while the gate asks for more seeds."""
     one = lambda arm, seed, call: run_one(study, ledger, rung, arm, seed, existing_runs, call)
-    calls = partial(evaluation, study, rung, existing_runs)
+    calls = partial(evaluation, study, ledger, rung, existing_runs)
     first = rung_first_seed(study.ladder, rung)
     target = rung.seeds
     while True:

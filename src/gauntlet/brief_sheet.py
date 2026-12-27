@@ -62,11 +62,31 @@ def _dev_effects(brief: Brief, gates: list[dict[str, Any]]) -> str:
     return ", ".join(f"{label} {measured[label]:+.4g}" for label in labels)
 
 
-def _progress(brief: Brief, run: str) -> tuple[str, str, str]:
-    """Return a variant's furthest rung with its gate decision and estimate, its dev effects, and its verdict."""
+def _dev_crashes(brief: Brief, ledger: Ledger) -> str:
+    """Return each development crash's rung, seed, error, and charged cost, oldest first."""
+    charges = {entry["payload"].get("run_seq"): entry["payload"].get("cost") for entry in ledger.events("charge")}
+    confirm = {rung.label for rung in brief.study.ladder.rungs if rung.role == "confirm"}
+    items: list[str] = []
+    for entry in ledger.events("run"):
+        payload = entry["payload"]
+        if payload.get("status") != "crashed" or payload.get("rung") in confirm:
+            continue
+        cost = charges.get(entry["seq"])
+        charged = f"{cost:.6g}" if isinstance(cost, (int, float)) else "0"
+        items.append(f"{payload.get('rung')} seed {payload.get('seed')}: {payload.get('reason', '')} (cost {charged})")
+    return "; ".join(items)
+
+
+def _cell(text: str) -> str:
+    """Return text that stays inside one Markdown table cell."""
+    return " ".join(text.replace("|", "\\|").split())
+
+
+def _progress(brief: Brief, run: str) -> tuple[str, str, str, str]:
+    """Return a variant's furthest rung, dev effects, verdict, and development crashes."""
     path = Path(brief.campaign) / run / "ledger.jsonl"
     if not path.is_file():
-        return "not run", "", ""
+        return "not run", "", "", ""
     ledger = Ledger.open(path)
     gates = ledger.events("gate")
     furthest = "not gated"
@@ -76,7 +96,12 @@ def _progress(brief: Brief, run: str) -> tuple[str, str, str]:
         shown = f", effect {estimate:+.4g}" if isinstance(estimate, (int, float)) else ""
         furthest = f"{gate.get('rung')}: {gate.get('action')}{shown}"
     verdict = ledger.last("verdict")
-    return furthest, _dev_effects(brief, gates), verdict["payload"]["verdict"] if verdict else ""
+    return (
+        furthest,
+        _dev_effects(brief, gates),
+        verdict["payload"]["verdict"] if verdict else "",
+        _dev_crashes(brief, ledger),
+    )
 
 
 def _header(brief: Brief) -> list[str]:
@@ -125,13 +150,13 @@ def _variants(brief: Brief) -> list[str]:
         lines += ["None yet.", ""]
     else:
         lines += [
-            "| Variant | Reason | Kill if | Furthest rung | Dev effect by rung | Verdict |",
-            "| --- | --- | --- | --- | --- | --- |",
+            "| Variant | Reason | Kill if | Furthest rung | Dev effect by rung | Verdict | Dev crashes |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
         ]
         for variant in variants:
-            furthest, effects, verdict = _progress(brief, variant["run"])
-            cells = [variant["name"], variant["reason"], variant["kill_if"], furthest, effects, verdict]
-            lines.append("| " + " | ".join(cells) + " |")
+            furthest, effects, verdict, crashes = _progress(brief, variant["run"])
+            cells = [variant["name"], variant["reason"], variant["kill_if"], furthest, effects, verdict, crashes]
+            lines.append("| " + " | ".join(map(_cell, cells)) + " |")
         lines += [
             "",
             "Before promoting, check that a variant's lead holds from rung to rung: a cheap rung can rank "

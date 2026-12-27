@@ -13,7 +13,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Any
 
-from gauntlet.checks import _previous_run, crash_verdict
+from gauntlet.checks import _previous_run, crash_verdict, recoverable_crash
 from gauntlet.ledger import Ledger
 from gauntlet.run_result import normalized, result_problem, shown, storable_info
 from gauntlet.spec import Arm, RunContext, RunExcludedError, Study, as_evaluation_result
@@ -75,10 +75,11 @@ def _context(study: Study, rung: Rung, arm: Arm, seed: int) -> RunContext:
 
 
 def evaluation(
-    study: Study, rung: Rung, runs: dict[str, dict[str, Any]], arm: Arm, seed: int
+    study: Study, ledger: Ledger, rung: Rung, runs: dict[str, dict[str, Any]], arm: Arm, seed: int
 ) -> Callable[[], Any] | None:
     """Return the evaluator call for a run not recorded yet, for a worker thread, or None when it is recorded."""
-    if f"{arm.name}|{rung.label}|{seed}" in runs:
+    previous = runs.get(f"{arm.name}|{rung.label}|{seed}")
+    if previous is not None and not recoverable_crash(study, ledger, previous):
         return None
     return partial(study.evaluator, arm.candidate, _context(study, rung, arm, seed))
 
