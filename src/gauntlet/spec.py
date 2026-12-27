@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
+from gauntlet.checkin import CheckIn, checkins_path, read_checkins, record_checkin
 from gauntlet.entities import (
     Arm,
     Claim,
@@ -33,6 +34,7 @@ from gauntlet.harness import harness_checks
 from gauntlet.preflight import PreflightCheck, split_disjointness_check
 from gauntlet.preflight._types import _PlainCheck
 from gauntlet.preflight.inputs import base_function
+from gauntlet.review import render_review
 from gauntlet.sheet import render_sheet
 from gauntlet.study_check import check_study
 from gauntlet.synthetic import Rung
@@ -178,6 +180,68 @@ class Study:
     def sheet(self) -> str:
         """Return the study as a Markdown spec sheet to read, share, or hand to an agent; it runs nothing."""
         return render_sheet(self)
+
+    def checkin(
+        self,
+        *,
+        author: str,
+        bottom_line: str,
+        what_changed: str = "",
+        what_it_means: str = "",
+        asks: tuple[Any, ...] = (),
+        records: tuple[str, ...] = (),
+        campaign: str | Path | None = None,
+        run_dir: str | Path | None = None,
+        path: str | Path | None = None,
+        expected_head: str | None = None,
+    ) -> CheckIn:
+        """Append an agent-written check-in tied to this study's spec and current ledgers; returns it."""
+        return record_checkin(
+            self,
+            author=author,
+            bottom_line=bottom_line,
+            what_changed=what_changed,
+            what_it_means=what_it_means,
+            asks=asks,
+            records=records,
+            campaign=campaign,
+            run_dir=run_dir,
+            path=path,
+            expected_head=expected_head,
+        )
+
+    def checkins(
+        self,
+        *,
+        campaign: str | Path | None = None,
+        run_dir: str | Path | None = None,
+        path: str | Path | None = None,
+    ) -> list[CheckIn]:
+        """Return every check-in for this study, oldest first."""
+        return read_checkins(checkins_path(self, campaign=campaign, run_dir=run_dir, path=path))
+
+    def review(
+        self,
+        *,
+        previous: Any | None = None,
+        check_result: StudyCheck | None = None,
+        campaign: str | Path | None = None,
+        run_dir: str | Path | None = None,
+        checkin: CheckIn | None = None,
+        path: str | Path | None = None,
+    ) -> str:
+        """Return the generated HTML review view, loading the latest check-in unless one is given."""
+        if checkin is None:
+            try:
+                target = checkins_path(self, campaign=campaign, run_dir=run_dir, path=path)
+            except ValueError:
+                checkin = None
+            else:
+                items = read_checkins(target)
+                checkin = items[-1] if items else None
+        return render_review(
+            self, previous=previous, check_result=check_result, checkin=checkin, campaign=campaign, run_dir=run_dir
+        )
 
     def spec_payload(self) -> dict[str, Any]:
         """Return the complete, hashable payload of the frozen spec; ``why``, ``population`` and ``variant`` only when set."""

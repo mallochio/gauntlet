@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from gauntlet.item_use import notes as campaign_notes
 from gauntlet.ledger import Ledger
+from gauntlet.progress import run_progress
 from gauntlet.sheet import render_sheet
 
 if TYPE_CHECKING:
@@ -51,30 +52,14 @@ def _state(brief: Brief) -> tuple[list[dict[str, Any]], list[dict[str, Any]], li
         )
 
 
-def _dev_effects(brief: Brief, gates: list[dict[str, Any]]) -> str:
+def _dev_effects(progress: Any) -> str:
     """Return the measured effect at every development rung the variant reached, in ladder order."""
-    measured = {
-        gate["payload"].get("rung"): gate["payload"]["estimate"]
-        for gate in gates
-        if isinstance(gate["payload"].get("estimate"), (int, float))
-    }
-    labels = [rung.label for rung in brief.study.ladder.rungs[:-1] if rung.label in measured]
-    return ", ".join(f"{label} {measured[label]:+.4g}" for label in labels)
+    return ", ".join(f"{label} {value:+.4g}" for label, value in progress.effects)
 
 
-def _dev_crashes(brief: Brief, ledger: Ledger) -> str:
+def _dev_crashes(progress: Any) -> str:
     """Return each development crash's rung, seed, error, and charged cost, oldest first."""
-    charges = {entry["payload"].get("run_seq"): entry["payload"].get("cost") for entry in ledger.events("charge")}
-    confirm = {rung.label for rung in brief.study.ladder.rungs if rung.role == "confirm"}
-    items: list[str] = []
-    for entry in ledger.events("run"):
-        payload = entry["payload"]
-        if payload.get("status") != "crashed" or payload.get("rung") in confirm:
-            continue
-        cost = charges.get(entry["seq"])
-        charged = f"{cost:.6g}" if isinstance(cost, (int, float)) else "0"
-        items.append(f"{payload.get('rung')} seed {payload.get('seed')}: {payload.get('reason', '')} (cost {charged})")
-    return "; ".join(items)
+    return "; ".join(f"{rung} seed {seed}: {reason} (cost {cost:.6g})" for rung, seed, reason, cost in progress.crashes)
 
 
 def _cell(text: str) -> str:
@@ -87,21 +72,8 @@ def _progress(brief: Brief, run: str) -> tuple[str, str, str, str]:
     path = Path(brief.campaign) / run / "ledger.jsonl"
     if not path.is_file():
         return "not run", "", "", ""
-    ledger = Ledger.open(path)
-    gates = ledger.events("gate")
-    furthest = "not gated"
-    if gates:
-        gate = gates[-1]["payload"]
-        estimate = gate.get("estimate")
-        shown = f", effect {estimate:+.4g}" if isinstance(estimate, (int, float)) else ""
-        furthest = f"{gate.get('rung')}: {gate.get('action')}{shown}"
-    verdict = ledger.last("verdict")
-    return (
-        furthest,
-        _dev_effects(brief, gates),
-        verdict["payload"]["verdict"] if verdict else "",
-        _dev_crashes(brief, ledger),
-    )
+    progress = run_progress(brief.study, Ledger.open(path))
+    return progress.furthest, _dev_effects(progress), progress.verdict, _dev_crashes(progress)
 
 
 def _header(brief: Brief) -> list[str]:

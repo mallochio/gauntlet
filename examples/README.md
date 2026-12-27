@@ -142,6 +142,9 @@ Share it for review, or give it to a coding agent instead of a hand-written Mark
 from the same object the runner enforces, so it cannot drift from the plan. Set `why`, `population`,
 and each arm's `change` so the sheet says what the arms do without the reader opening your code.
 
+`study.review()` and `brief.review()` return the generated HTML review view for a person, reading real
+campaign progress and the latest agent check-in. See [`review_view.py`](review_view.py).
+
 ### Run the dry run and act on it
 
 ```bash
@@ -272,7 +275,9 @@ print(brief.sheet())                        # the whole state a fresh researcher
 
 [`briefs/`](briefs/README.md) holds three draft briefs, each with the Markdown plan a careful researcher
 would write for the same work. To keep the held-out data away from the researchers' machines entirely,
-serve it with `serve_referee` and put `Referee(url)` in place of the held-out `Split`.
+serve it with `serve_referee` and put `Referee(url)` in place of the held-out `Split`. `brief.review()`
+renders the generated HTML progress view for a person, and `brief.checkin(...)` records bounded agent
+commentary for it.
 
 ## Climb toward the best metric
 

@@ -39,7 +39,9 @@ from gauntlet.brief_rules import (
 )
 from gauntlet.brief_sheet import render_brief
 from gauntlet.campaign import Campaign
+from gauntlet.checkin import CheckIn, checkins_path, read_checkins, record_checkin
 from gauntlet.fingerprint import stable_value
+from gauntlet.review import render_review
 from gauntlet.verdict import BriefHoldError
 
 __all__ = ["Brief", "BriefHoldError", "Variant"]
@@ -206,3 +208,46 @@ class Brief:
     def sheet(self) -> str:
         """Return the brief and its campaign so far as one Markdown page; it runs nothing."""
         return render_brief(self)
+
+    def checkin(
+        self,
+        *,
+        author: str,
+        bottom_line: str,
+        what_changed: str = "",
+        what_it_means: str = "",
+        asks: tuple[Any, ...] = (),
+        records: tuple[str, ...] = (),
+        path: str | Path | None = None,
+        expected_head: str | None = None,
+    ) -> CheckIn:
+        """Append an agent-written check-in tied to this brief's spec and current ledgers; returns it."""
+        return record_checkin(
+            self,
+            author=author,
+            bottom_line=bottom_line,
+            what_changed=what_changed,
+            what_it_means=what_it_means,
+            asks=asks,
+            records=records,
+            path=path,
+            expected_head=expected_head,
+        )
+
+    def checkins(self, *, path: str | Path | None = None) -> list[CheckIn]:
+        """Return every check-in for this brief, oldest first."""
+        return read_checkins(checkins_path(self, path=path))
+
+    def review(
+        self,
+        *,
+        previous: Any | None = None,
+        check_result: Any | None = None,
+        checkin: CheckIn | None = None,
+        path: str | Path | None = None,
+    ) -> str:
+        """Return the generated HTML review view, loading the latest check-in unless one is given."""
+        if checkin is None:
+            items = self.checkins(path=path)
+            checkin = items[-1] if items else None
+        return render_review(self, previous=previous, check_result=check_result, checkin=checkin)
