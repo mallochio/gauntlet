@@ -464,9 +464,10 @@ openings, and cost units. Recorded job dollars and duration come from `Campaign.
 shown with their sources, separate from cost units; otherwise the page says they are not recorded.
 Pass `previous=` for a semantic diff of two drafts, `check_result=` for a dry-run report, and
 `campaign=` or `run_dir=` for a plain Study. A Climb page is written for a person who has never used
-Gauntlet: the goal, what was tried, the best result so far on practice data, whether it held up on
-unseen data, the cost, and the one decision needed, with hashes and internal settings under Technical
-details. It says the best practice score is too high because it was picked for being high.
+Gauntlet: the goal, the one decision needed directly under the bottom line, what was tried, the best
+result so far on practice data, whether it held up on unseen data, and the cost, with hashes and
+internal settings under Technical details. It says the best practice score looks better than it really
+is, and that the result on unseen data is the best evidence here but a kept change is not proof.
 
 A `CheckIn` is bounded agent-written commentary tied to one exact spec and a snapshot of every ledger
 in the campaign. It is stored apart from `campaign.jsonl`, in `checkins.jsonl` next to the campaign by
@@ -561,8 +562,11 @@ and `direction`. `campaign` defaults to `runs/<name>`, and `start` defaults to a
 split and the split is recorded in the frozen settings and item hashes. Use `group_key=` when items are
 rows that share a field or attribute, such as a document id: every item in one group stays on the same
 side. A group with any item already used or explored in the campaign stays in development and cannot be
-held out. If there are fewer than two groups, a `group_key` is missing, or no unused group is left, Climb
-raises `ValueError` saying why. Pass `splits=` for a custom split.
+held out. Once a climb has started, a fresh `Climb` rebuilds the split from the recorded split hash and
+development item hashes instead of choosing again; changed items raise `SpecChangedError`, and held-out
+items that something else used or explored are refused. If there are fewer than two groups, a `group_key`
+is missing, or no unused group is left before the climb starts, Climb raises `ValueError` saying why.
+Pass `splits=` for a custom split.
 
 - `climb.attempt(arm, reason=...)` scores one candidate on the development split and returns a `ClimbTry`
   with `score`, `kept`, and `problem`. The first attempt also scores the start. A try is kept when its mean
@@ -573,11 +577,13 @@ raises `ValueError` saying why. Pass `splits=` for a custom split.
   seeds, which does not count the choice of held-out items. It returns `None`, and leaves the held-out split closed, while no try has
   beaten the start. After it opens the split, the climb takes no new tries.
 - `climb.remaining` is how many more tries fit in the budget. `climb.sheet()` renders the climb as Markdown.
-- `climb.review()` renders a page for a person who has never used Gauntlet: the goal, what was tried,
-  the best result so far on practice data, whether it held up on unseen data, the cost, and the one
-  decision needed. Hashes, seed settings, split names and fingerprints, and tracked files are under
-  Technical details. `climb.checkin(...)` and `climb.checkins()` use the same bounded sidecar as a Brief,
-  tied to `climb.spec_hash()`.
+- `climb.review()` renders a page for a person who has never used Gauntlet: the goal, the one decision
+  needed directly under the bottom line, what was tried, the best result so far on practice data, whether
+  it held up on unseen data, and the cost. The bottom line gives the number of unseen items, or groups
+  when `group_key` is set, and warns when equal repeats cannot show how certain a gain is. Hashes, seed
+  settings, split names and fingerprints, and tracked files are under Technical details.
+  `climb.checkin(...)` and `climb.checkins()` use the same bounded sidecar as a Brief, tied to
+  `climb.spec_hash()`.
 - `workers` above 1 calls `score` for up to that many seeds of one try, or of `finish`'s held-out runs, at
   once in threads, under the [`workers=` rules](#parallel-evaluator-calls-workers): `score` must be
   thread-safe, and the campaign record gets the same entries with the same bytes as with one worker. Tries

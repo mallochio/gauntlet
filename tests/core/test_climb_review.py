@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from test_climb import Scorer, _climb, _try
 
-from gauntlet import Campaign, ClimbStoppedError
+from gauntlet import Arm, Campaign, Climb, ClimbStoppedError
 
 
 def test_the_climb_review_shows_start_tries_crashes_runs_left_and_the_held_out_result(tmp_path: Path) -> None:
@@ -72,3 +72,40 @@ def test_climb_checkins_are_stored_and_tied_to_the_climb(tmp_path: Path) -> None
     assert "Starting the climb." in climb.review()
     _try(climb, "a", 2.0)
     assert "written before the last" in (checkin.problem(climb) or "")
+
+
+def test_the_bottom_line_warns_when_repeats_cannot_show_certainty_and_counts_unseen_groups(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    def score(candidate: dict[str, object], context: object) -> dict[str, float]:
+        return {"score": float(candidate.get("value", 0.0))}
+
+    items = tuple({"doc": f"d{index // 2}", "row": index} for index in range(10))
+    climb = Climb(score=score, items=items, group_key="doc", budget=20)
+    assert climb.attempt(Arm("better", {"value": 2.0}, change="a higher value"), reason="it may help").kept
+    assert climb.finish() is not None
+    page = climb.review()
+    assert "1 unseen group" in page
+    assert "cannot show how certain" in page
+    assert "Only the result on unseen data shows whether the change works" not in page
+    assert "not proof" in page
+    plain = Climb(score=score, items=tuple(range(10)), budget=20, campaign=tmp_path / "plain")
+    assert plain.attempt(Arm("better", {"value": 2.0}, change="a higher value"), reason="it may help").kept
+    assert plain.finish() is not None
+    assert "2 unseen items" in plain.review()
+
+
+def test_an_interrupted_final_check_says_to_run_finish_again_without_a_new_decision(
+    tmp_path: Path,
+) -> None:
+    scorer = Scorer()
+    _try(_climb(tmp_path, scorer), "winner", 2.0)
+    scorer.fail[("winner", "held-out", 1)] = KeyboardInterrupt()
+    with pytest.raises(KeyboardInterrupt):
+        _climb(tmp_path, scorer).finish()
+    page = _climb(tmp_path, scorer).review()
+    assert "final check was interrupted" in page
+    assert "No decision needed" in page
+    assert "open the unseen data now" not in page

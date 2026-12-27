@@ -11,8 +11,10 @@ from gauntlet.brief_rules import sha
 from gauntlet.campaign import Campaign
 from gauntlet.entities import Split, Splits
 from gauntlet.fingerprint import canonical_json
+from gauntlet.item_use import DEVELOPMENT
 from gauntlet.preflight.core import item_hashes
 from gauntlet.record_index import index
+from gauntlet.verdict import SpecChangedError
 
 
 def _group_id(item: Any, group_key: str | None) -> str:
@@ -60,7 +62,54 @@ def _held_out_groups(groups: dict[str, list[Any]], group_key: str | None, used: 
     return set(sorted(unused, key=sha)[:count])
 
 
-def split_items(items: Sequence[Any], group_key: str | None, campaign: str | Path) -> Splits:
+def _item_hash(item: Any, group_key: str | None) -> str:
+    """Return the short content hash recorded for one item."""
+    return (item_hashes(Split("item", (item,), group_key)) or [""])[0]
+
+
+def _recorded_split(campaign: str | Path, name: str) -> tuple[str, set[str]] | None:
+    """Return a started climb's recorded splits hash and development item hashes."""
+    holder = Campaign(campaign)
+    if not holder.path.is_file():
+        return None
+    with holder._record() as record:
+        started = next(
+            (entry["payload"] for entry in record.events("climb") if entry["payload"].get("climb") == name), None
+        )
+        if started is None:
+            return None
+        recorded = started["settings"].get("splits")
+        if not isinstance(recorded, str):
+            return None
+        by = f"climb {name}"
+        hashes = {
+            digest
+            for entry in record.events("items")
+            if entry["payload"].get("by") == by and entry["payload"].get("use") == DEVELOPMENT
+            for digest in entry["payload"].get("items", [])
+        }
+        return recorded, hashes
+
+
+def _rebuild_split(
+    listed: tuple[Any, ...], group_key: str | None, name: str, recorded: str, dev_hashes: set[str]
+) -> Splits:
+    """Rebuild a started climb's split from its recorded development item hashes and check it still matches."""
+    dev = tuple(item for item in listed if _item_hash(item, group_key) in dev_hashes)
+    held = tuple(item for item in listed if _item_hash(item, group_key) not in dev_hashes)
+    if not dev or not held:
+        raise SpecChangedError(
+            f"climb {name!r} items changed since it froze its split; restore them or start a new climb"
+        )
+    splits = Splits(dev=Split("dev", dev, group_key), held_out=Split("held-out", held, group_key))
+    if sha([splits.dev.fingerprint, splits.held_out.fingerprint]) != recorded:
+        raise SpecChangedError(
+            f"climb {name!r} items changed since it froze its split; restore them or start a new climb"
+        )
+    return splits
+
+
+def split_items(items: Sequence[Any], group_key: str | None, campaign: str | Path, name: str) -> Splits:
     """Split plain items into development and held-out splits, keeping related and used items out of held-out."""
     if isinstance(items, (str, bytes)):
         raise TypeError("items= takes a list of items, not one string")
@@ -73,6 +122,9 @@ def split_items(items: Sequence[Any], group_key: str | None, campaign: str | Pat
             "cannot split items safely: all items are in one group; need at least two groups, "
             "using group_key=... when items share a document"
         )
+    recorded = _recorded_split(campaign, name)
+    if recorded is not None:
+        return _rebuild_split(listed, group_key, name, *recorded)
     chosen = _held_out_groups(groups, group_key, _used_item_hashes(campaign))
     if len(chosen) >= len(groups):
         raise ValueError("cannot split items safely: no group is left for development data")

@@ -239,7 +239,8 @@ def climb_understand(climb: Any) -> list[str]:
     return [
         "<h2>What this means</h2>",
         "<p>The best score on practice data looks better than it really is, because we chose the change that "
-        "scored highest on that data. Only the result on unseen data shows whether the change works.</p>",
+        "scored highest on that data. The result on unseen data is the best evidence here, but a kept change "
+        "is not proof that the change works.</p>",
     ]
 
 

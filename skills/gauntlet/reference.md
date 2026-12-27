@@ -68,7 +68,7 @@ After approval, build variants with `brief.variant(Arm(...), reason=..., kill_if
 
 ## Climb toward the best metric
 
-Copy `examples/climb.py`. `Climb(...)` fixes the metric, data, start, and `budget`; the first `climb.attempt(Arm(...), reason=...)` freezes them, and a later change raises `SpecChangedError`.
+`Climb(score=..., items=..., group_key=..., budget=..., goal=...)` is the simple way in; `examples/climb.py` shows explicit `splits=`. The first `climb.attempt(Arm(...), reason=...)` freezes the settings and split, and a later change raises `SpecChangedError`.
 
 - `budget` counts scoring runs. `2 * final_seeds` of them are held back for `finish`. Loop while `climb.remaining` is above zero, and use `climb.sheet()` to choose the next try.
 - Keep the defaults of one seed and no margin when ideas are plentiful and runs are scarce. Raise `seeds` or `margin` when each idea is expensive to invent.

@@ -14,7 +14,7 @@ from gauntlet.checkin import CheckIn
 from gauntlet.checkin_state import spend_records
 from gauntlet.progress import BriefProgress, StudyProgress, brief_progress, study_progress
 from gauntlet.review_diff import diff_rows, diff_section
-from gauntlet.review_html import STYLE, esc, inline, is_brief, is_climb, study_of
+from gauntlet.review_html import STYLE, esc, inline, is_brief, is_climb, study_of, unseen_line
 from gauntlet.review_progress import climb_runs_left, climb_what_done, what_done
 from gauntlet.review_sections import (
     boundaries,
@@ -181,17 +181,6 @@ def _task_section(plan: Any, study: Any, previous: Any | None) -> list[str]:
     return lines + diff_section(diff_rows(plan, previous), previous)
 
 
-def _unseen_line(record: Any) -> str:
-    """Return the plain status of the climb's result on unseen data."""
-    if record.result is None:
-        if record.winner is not None:
-            return "Unseen data is opened but the result is not finished"
-        return "Unseen data is not opened yet"
-    if record.result.ci_low <= 0 <= record.result.ci_high:
-        return "On unseen data, the result does not show a clear improvement"
-    return f"On unseen data, the gain is {record.result.gain:+.4g} (positive is better)"
-
-
 def _climb_bottom_line(climb: Any, record: Any) -> str:
     """Return a one-sentence generated bottom line for a climb in plain words."""
     if not record.begun:
@@ -200,7 +189,7 @@ def _climb_bottom_line(climb: Any, record: Any) -> str:
         parts = []
         if record.best is not None:
             parts.append(f"Best so far on practice data: {record.best.score:.6g} ({record.best.name})")
-        parts.append(_unseen_line(record))
+        parts.append(unseen_line(climb, record))
         parts.append(f"Cost: {record.spent} of {climb.budget} scoring runs used")
         crashes = sum(1 for entry in record.tries if entry.score is None)
         if crashes:
@@ -222,10 +211,7 @@ def _climb_next_steps(climb: Any, record: Any) -> list[str]:
             "cannot be finished. Start a new climb with the new script in its own file."
         )
     elif record.winner is not None:
-        step = (
-            "Decision needed: open the unseen data now? Opening it uses the one look at unseen data. "
-            "Ask the person who owns the question before calling `climb.finish()`."
-        )
+        step = "No decision needed: the final check was interrupted. Run `climb.finish()` again to finish it."
     elif record.ended and record.ended[-1].get("score") is None:
         step = "No decision needed: fix the crashed try and try again."
     elif left > 0:
@@ -256,11 +242,11 @@ def render_climb_review(
         *climb_header(climb),
         *warning_lines,
         _climb_bottom_line(climb, record),
+        *_climb_next_steps(climb, record),
         *climb_task(climb),
         *climb_what_done(climb, record),
         *climb_understand(climb),
         *checkin_section(climb, checkin, None, None),
-        *_climb_next_steps(climb, record),
         *climb_boundaries(climb, record, spend),
         *climb_details(climb),
     ]

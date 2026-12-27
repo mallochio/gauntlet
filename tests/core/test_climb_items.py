@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from gauntlet import Arm, Campaign, Climb, RunContext, Split, Splits
+from gauntlet import Arm, Campaign, Climb, ClimbStoppedError, RunContext, Split, Splits
 
 
 def _score(candidate: dict[str, Any], context: RunContext) -> dict[str, float]:
@@ -103,5 +103,68 @@ def test_a_minimal_climb_goes_from_score_items_and_budget_to_a_readable_page(
         "Technical details",
     ):
         assert text in page
+    assert page.index("Bottom line") < page.index("Next step") < page.index("The task")
     assert page.index("Spec hash") > page.index("<details>")
     assert page.index("Seeds per try") > page.index("<details>")
+
+
+def _reopen(root: Path, score: Any, items: tuple[Any, ...]) -> Climb:
+    """Build the same item-based climb again, as a fresh process would."""
+    return Climb(score=score, items=items, group_key="doc", budget=20, campaign=root)
+
+
+def test_a_started_items_climb_reopens_from_its_recorded_split_after_each_state(tmp_path: Path) -> None:
+    items = _items(5, 2)
+    root = tmp_path / "campaign"
+    stopped: list[bool] = []
+
+    def score(candidate: dict[str, Any], context: RunContext) -> dict[str, float]:
+        if context.rung.label == "final" and context.seed == 1 and not stopped:
+            stopped.append(True)
+            raise KeyboardInterrupt()
+        return {"score": float(candidate.get("value", 0.0)) + 0.1 * context.seed}
+
+    first = _reopen(root, score, items)
+    assert first.attempt(Arm("better", {"value": 2.0}, change="a higher value"), reason="it may help").kept
+    after_attempt = _reopen(root, score, items)
+    assert after_attempt.splits == first.splits
+    assert "What was tried" in after_attempt.review()
+    with pytest.raises(KeyboardInterrupt):
+        after_attempt.finish()
+    interrupted = _reopen(root, score, items)
+    assert interrupted.splits == first.splits
+    page = interrupted.review()
+    assert "final check was interrupted" in page and "No decision needed" in page
+    assert "open the unseen data now" not in page
+    result = interrupted.finish()
+    assert result is not None and result.winner == "better"
+    finished = _reopen(root, score, items)
+    assert finished.splits == first.splits
+    assert finished.finish() == result
+    assert "Unseen data result" in finished.review()
+
+
+def test_a_started_items_climb_refuses_changed_items_in_a_fresh_climb(tmp_path: Path) -> None:
+    items = list(_items(5, 2))
+    root = tmp_path / "campaign"
+    climb = _reopen(root, _score, tuple(items))
+    climb.attempt(Arm("a", {"value": 1.0}), reason="it may help")
+    changed = [dict(item) for item in items]
+    changed[0]["row"] = 999
+    with pytest.raises(ValueError, match="items changed"):
+        _reopen(root, _score, tuple(changed))
+    assert climb.finish() is not None
+    with pytest.raises(ValueError, match="items changed"):
+        _reopen(root, _score, tuple(changed))
+
+
+def test_a_started_items_climb_refuses_held_out_explored_by_another(tmp_path: Path) -> None:
+    items = _items(5, 2)
+    root = tmp_path / "campaign"
+    climb = _reopen(root, _score, items)
+    climb.attempt(Arm("a", {"value": 1.0}), reason="it may help")
+    held_out = tuple(climb.splits.held_out.items)
+    Campaign(root).explored(held_out, by="another agent")
+    fresh = _reopen(root, _score, items)
+    with pytest.raises(ClimbStoppedError, match="already used"):
+        fresh.attempt(Arm("b", {"value": 2.0}), reason="it may help")
