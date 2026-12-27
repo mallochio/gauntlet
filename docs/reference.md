@@ -372,11 +372,13 @@ version recorded only whole held-out splits, so partial overlap with that earlie
 
 A new campaign can continue an older one with `Campaign(new).continue_from(old)` before it runs anything.
 It appends a `continued` link (the old campaign's path relative to the new one, and its record head) and
-copies the old campaign's used item hashes, held-out openings, explored items, and findings. `old` may
+copies the old campaign's used item hashes, held-out openings, explored items, and findings, labelling
+inherited runs with their origin campaign so a local run with the same name cannot match them. `old` may
 itself continue another campaign: the whole chain is followed and verified. Continuing refuses a missing
-or damaged old record, a cut-back head, or a cycle, and opening a continued campaign later rechecks the
-chain, so a damaged or missing ancestor stops it too. Approval is not copied: a changed brief needs its
-own approval in the new campaign.
+or damaged old record, a head that is not the old record's current head, or a cycle; opening a continued
+campaign later rechecks the chain, so a damaged, missing, or changed old record stops it too. Additions
+made to the old campaign after linking are not inherited; start a new campaign to continue the updated
+record. Approval is not copied: a changed brief needs its own approval in the new campaign.
 An incomplete last line of `campaign.jsonl`, left by a crash mid-write, is dropped and noted in the
 record. A run's own `ledger.jsonl` drops an incomplete last line the same way when it next opens, with no
 note, so the run resumes from its last complete record and matches an uninterrupted run byte for byte. A
@@ -1286,8 +1288,8 @@ The constructor and the plan checks raise `ValueError` with a suggested fix. The
   supplied by the caller through `Campaign.record_spend`; Gauntlet does not verify them, and cost
   units remain separate.
 - **Continuation depends on the linked records.** A continued campaign stores a relative link to its
-  old record and rechecks the chain when it opens; moving or deleting an old campaign, or damaging its
-  record, stops the new campaign until it is restored.
+  old record and rechecks the chain when it opens; moving, changing, or damaging an old campaign stops
+  the new campaign until it is restored or a new campaign continues the updated record.
 - **A verdict is not a proof.** It is a decision under the declared model, data, and file hashes. It
   can be wrong if the assumptions are wrong, and it says nothing about whether the question was
   worth asking.

@@ -72,14 +72,16 @@ def relative_link(root: Path, old: Path) -> str:
 
 
 def same_continuation(entry: dict[str, Any], link: str, old: Ledger) -> None:
-    """Return if an existing continuation matches, or refuse a different one or a cut-back old record."""
+    """Return if an existing continuation matches, or refuse a different or changed old record."""
     payload = entry["payload"]
     if payload.get("from") != link:
         raise ValueError(f"this campaign already continues {payload.get('from')}; use a new campaign")
     head = str(payload.get("head", ""))
-    if head and head not in {item["hash"] for item in old.entries}:
+    current = old.entries[-1]["hash"] if old.entries else ""
+    if head != current:
         raise LedgerIntegrityError(
-            f"the continued campaign no longer holds its recorded head {head[:12]}; it was cut back or replaced"
+            f"the continued campaign changed since it was linked (expected head {head[:12] or 'empty'}, "
+            f"found {current[:12] or 'empty'}); start a new campaign to continue it"
         )
 
 
@@ -101,10 +103,11 @@ def continuation_chain(root: str | Path, seen: set[Path] | None = None) -> list[
         old_root = Path(link) if Path(link).is_absolute() else root_path / link
         old_records = continuation_chain(old_root, seen)
         head = str(payload.get("head", ""))
-        if head and head not in {item["hash"] for item in old_records[0].entries}:
+        current = old_records[0].entries[-1]["hash"] if old_records[0].entries else ""
+        if head != current:
             raise LedgerIntegrityError(
-                f"the continued campaign {old_root} no longer holds its recorded head {head[:12]}; "
-                "it was cut back or replaced"
+                f"the continued campaign {old_root} changed since it was linked (expected head "
+                f"{head[:12] or 'empty'}, found {current[:12] or 'empty'}); start a new campaign to continue it"
             )
         records.extend(old_records)
     return records

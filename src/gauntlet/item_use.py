@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from gauntlet.fingerprint import canonical_json
 from gauntlet.ledger import Ledger
 from gauntlet.preflight.core import _kept, held_out_content_digest, item_hashes
 from gauntlet.record_index import index
@@ -16,6 +17,7 @@ from gauntlet.record_index import index
 DEVELOPMENT = "ran on as development data"
 HELD_OUT = "opened as held-out data"
 EXPLORED = "explored"
+_INHERITED = ("opening", "opening_started", "explored", "finding")
 
 
 def note_items(record: Ledger, by: str, use: str, hashes: list[str] | None) -> None:
@@ -58,6 +60,46 @@ def reuse_problem(record: Ledger, by: str, held_out: Any, *, opened: bool) -> st
                 f"{used['use']}. Use held-out items that nothing in this campaign has used"
             )
     return None
+
+
+def _inherited_label(value: Any, origin: str) -> str:
+    """Return a copied run or by label that names its campaign, so it never matches a local run."""
+    return f"{value} (inherited from {origin})"
+
+
+def _inherited_payload(event: str, payload: dict[str, Any], origin: str) -> dict[str, Any]:
+    """Rewrite a copied opening or exploration record's run label with its campaign origin."""
+    if event in ("opening", "opening_started"):
+        payload["run"] = _inherited_label(payload.get("run", ""), origin)
+    elif event == "explored":
+        payload["by"] = _inherited_label(payload.get("by", ""), origin)
+    return payload
+
+
+def inherit(record: Ledger, sources: list[Ledger]) -> None:
+    """Copy used items, openings, and exploration notes from older campaigns, once each."""
+    seen_items = {item for entry in record.events("items") for item in entry["payload"].get("items", [])}
+    seen_other = {
+        canonical_json([entry["event"], dict(entry["payload"])])
+        for entry in record.events()
+        if entry["event"] in _INHERITED
+    }
+    for source in sources:
+        origin = source.path.parent.name
+        for entry in source.events():
+            event, payload = entry["event"], dict(entry["payload"])
+            if event == "items":
+                fresh = [item for item in payload.get("items", []) if item not in seen_items]
+                if fresh:
+                    seen_items.update(fresh)
+                    by = _inherited_label(payload.get("by", ""), origin)
+                    record.append("items", {**payload, "by": by, "items": fresh})
+            elif event in _INHERITED:
+                payload = _inherited_payload(event, payload, origin)
+                key = canonical_json([event, payload])
+                if key not in seen_other:
+                    seen_other.add(key)
+                    record.append(event, payload)
 
 
 def notes(record: Ledger) -> list[str]:

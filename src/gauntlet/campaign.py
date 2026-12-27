@@ -19,9 +19,8 @@ from pathlib import Path
 from typing import Any
 
 from gauntlet.checkin_state import continuation_chain, record_spend, relative_link, same_continuation
-from gauntlet.fingerprint import canonical_json
 from gauntlet.gates import Verdict
-from gauntlet.item_use import DEVELOPMENT, EXPLORED, HELD_OUT, note_items, note_split, notes, reuse_problem
+from gauntlet.item_use import DEVELOPMENT, EXPLORED, HELD_OUT, inherit, note_items, note_split, notes, reuse_problem
 from gauntlet.ledger import Ledger, LedgerIntegrityError, _unverified
 from gauntlet.preflight.core import held_out_content_digest, item_hashes
 from gauntlet.record_index import index
@@ -135,10 +134,10 @@ class Campaign:
             existing = record.events("continued")
             if existing:
                 same_continuation(existing[0], link, records[0])
-                return
-            head = records[0].entries[-1]["hash"] if records[0].entries else ""
-            record.append("continued", {"from": link, "head": head})
-            _inherit(record, records)
+            else:
+                head = records[0].entries[-1]["hash"] if records[0].entries else ""
+                record.append("continued", {"from": link, "head": head})
+            inherit(record, records)
 
     def record_spend(
         self, job_id: str, *, dollars: float, seconds: float, source: str, path: str | Path | None = None
@@ -224,25 +223,6 @@ def _verify_continuations(root: Path, record: Ledger) -> None:
     """Verify every campaign record a continuation links to, refusing a damaged or missing one."""
     if record.events("continued"):
         continuation_chain(root)
-
-
-def _inherit(record: Ledger, sources: list[Ledger]) -> None:
-    """Copy used items, openings, and exploration notes from older campaigns, once each."""
-    seen_items: set[str] = set()
-    seen_other: set[str] = set()
-    for source in sources:
-        for entry in source.events():
-            event, payload = entry["event"], dict(entry["payload"])
-            if event == "items":
-                fresh = [item for item in payload.get("items", []) if item not in seen_items]
-                if fresh:
-                    seen_items.update(fresh)
-                    record.append("items", {**payload, "items": fresh})
-            elif event in ("opening", "opening_started", "explored", "finding"):
-                key = canonical_json([event, payload])
-                if key not in seen_other:
-                    seen_other.add(key)
-                    record.append(event, payload)
 
 
 def _problem(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> str | None:

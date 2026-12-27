@@ -192,7 +192,10 @@ def _climb_bottom_line(climb: Any, record: Any) -> str:
         if record.winner is not None:
             parts.append(f"{record.winner} opened held-out data")
         if record.result is not None:
-            parts.append(f"gain {record.result.gain:+.4g}")
+            if record.result.ci_low <= 0 <= record.result.ci_high:
+                parts.append("held-out result does not show a clear improvement")
+            else:
+                parts.append(f"gain {record.result.gain:+.4g}")
         crashes = sum(1 for entry in record.tries if entry.score is None)
         if crashes:
             parts.append(f"{crashes} crashed")

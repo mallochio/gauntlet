@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from test_climb import Scorer, _climb, _try
 
-from gauntlet import Campaign
+from gauntlet import Campaign, ClimbStoppedError
 
 
 def test_the_climb_review_shows_start_tries_crashes_runs_left_and_the_held_out_result(tmp_path: Path) -> None:
@@ -31,7 +32,20 @@ def test_the_climb_review_shows_start_tries_crashes_runs_left_and_the_held_out_r
     page = climb.review()
     assert "Held-out result" in page
     assert "gain" in page.lower() and "better" in page
+    assert "held-out result does not show a clear improvement" in page
     assert "1.50 dollars" in page and "120 seconds" in page and "compute-mcp" in page
+
+
+def test_a_continued_campaign_refuses_a_climb_with_the_same_name(tmp_path: Path) -> None:
+    old = tmp_path / "old"
+    climb = _climb(old, Scorer(), budget=10, final_seeds=2)
+    assert _try(climb, "winner", 2.0).kept
+    assert climb.finish() is not None
+    new = tmp_path / "new"
+    Campaign(new).continue_from(old)
+    again = _climb(new, Scorer(), budget=10, final_seeds=2)
+    with pytest.raises(ClimbStoppedError, match="already opened|already used"):
+        _try(again, "winner", 2.0)
 
 
 def test_climb_checkins_are_stored_and_tied_to_the_climb(tmp_path: Path) -> None:
