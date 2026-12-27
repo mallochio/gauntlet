@@ -48,6 +48,14 @@ def test_a_continued_campaign_refuses_a_climb_with_the_same_name(tmp_path: Path)
         _try(again, "winner", 2.0)
 
 
+def test_climb_next_steps_with_no_tries_left_and_a_kept_try_says_to_finish(tmp_path: Path) -> None:
+    climb = _climb(tmp_path, Scorer(), budget=6, final_seeds=2)
+    assert _try(climb, "winner", 2.0).kept
+    page = climb.review()
+    assert "No try beat the start" not in page
+    assert "Call <code>climb.finish()</code>" in page and "asking the person who owns the question" in page
+
+
 def test_climb_checkins_are_stored_and_tied_to_the_climb(tmp_path: Path) -> None:
     climb = _climb(tmp_path, Scorer())
     checkin = climb.checkin(

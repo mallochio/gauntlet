@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from test_climb import Scorer, _climb, _try
 
-from gauntlet import Arm, Campaign, SpecChangedError
+from gauntlet import Arm, Campaign, ClimbStoppedError, SpecChangedError
 
 
 def _climb_scorer(
@@ -127,3 +127,44 @@ def test_a_training_and_scoring_shared_module_cannot_change(tmp_path: Path, monk
     train.write_text("def train(value):\n    return 2 * value\n")
     with pytest.raises(SpecChangedError, match=r"training and scoring code share.*train"):
         climb.attempt(Arm("b", {"value": 2.0, "train_sha": _sha(train)}), reason="shared edit")
+
+
+def test_finish_refuses_when_an_open_file_changed_during_the_climb(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    score, _, train = _climb_scorer(tmp_path, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    climb = _climb(tmp_path, score, open_files=[train.relative_to(tmp_path)])
+    assert _try(climb, "a", 2.0).kept
+    train.write_text("def train(value):\n    return 2 * value\n")
+    assert not climb.attempt(Arm("b", {"value": 0.5, "train_sha": _sha(train)}), reason="later edit").kept
+    with pytest.raises(ClimbStoppedError, match="own file.*candidate"):
+        climb.finish()
+    record = Campaign(tmp_path)._record()
+    with record as ledger:
+        assert ledger.events("climb_opened") == []
+        assert ledger.events("opening_started") == []
+
+
+def test_an_open_file_edit_before_the_first_attempt_is_part_of_the_frozen_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    score, _, train = _climb_scorer(tmp_path, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    train.write_text("def train(value):\n    return 2 * value\n")
+    climb = _climb(tmp_path, score, open_files=[train.relative_to(tmp_path)])
+    assert climb.attempt(Arm("a", {"value": 2.0, "train_sha": _sha(train)}), reason="edited before start").kept
+    assert climb.finish() is not None
+
+
+def test_sheet_and_review_warn_when_a_tracked_file_is_mid_edit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    score, helper, _ = _climb_scorer(tmp_path, monkeypatch)
+    climb = _climb(tmp_path, score)
+    _try(climb, "a", 2.0)
+    helper.write_text("def lift(value):\n    return 2 * value\n")
+    sheet = climb.sheet()
+    page = climb.review()
+    assert "helper" in sheet and "changed" in sheet.lower()
+    assert "helper" in page and "changed" in page.lower()
+    with pytest.raises(SpecChangedError, match="helper"):
+        _try(climb, "b", 3.0)

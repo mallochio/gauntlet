@@ -220,9 +220,10 @@ class Campaign:
 
 
 def _verify_continuations(root: Path, record: Ledger) -> None:
-    """Verify every campaign record a continuation links to, refusing a damaged or missing one."""
+    """Verify every campaign record a continuation links to, finishing an interrupted copy."""
     if record.events("continued"):
-        continuation_chain(root)
+        chain = continuation_chain(root)
+        inherit(record, chain[1:])
 
 
 def _problem(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> str | None:

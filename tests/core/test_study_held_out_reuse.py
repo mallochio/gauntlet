@@ -196,3 +196,22 @@ def test_a_continued_campaign_refuses_when_the_old_campaign_changes(tmp_path: Pa
     Campaign(old).explored([BRIEF_DEV[2]], by="later error analysis")
     with pytest.raises(LedgerIntegrityError, match="changed"):
         Campaign(new).verify()
+
+
+def test_opening_a_campaign_finishes_an_interrupted_continuation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = tmp_path / "old"
+    Campaign(old).explored([BRIEF_DEV[0]], by="error analysis")
+    new = tmp_path / "new"
+    original = campaign_module.inherit
+
+    def interrupted(record: object, sources: object) -> None:
+        raise RuntimeError("interrupted")
+
+    monkeypatch.setattr(campaign_module, "inherit", interrupted)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        Campaign(new).continue_from(old)
+    monkeypatch.setattr(campaign_module, "inherit", original)
+    result = run_study(_study_with_held_out(BRIEF_DEV[0]), campaign=new)
+    assert result.verdict is Verdict.INADMISSIBLE

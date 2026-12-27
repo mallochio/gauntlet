@@ -266,12 +266,11 @@ def climb_boundaries(climb: Any, record: Any, spend: list[dict[str, Any]] | None
 
 def climb_details(climb: Any) -> list[str]:
     """Render the climb's settings hash and harness files in a closed details block."""
-    harness = climb._settings().get("harness", {})
-    files = harness.get("hashes", {}) if isinstance(harness, dict) else {}
+    files = sorted([str(item) for item in climb.harness] + [str(item) for item in climb.open_files])
     lines = [
         "<details><summary>Technical details</summary>",
         f"<p>Spec hash <code>{esc(climb.spec_hash())}</code></p>",
-        f"<p>Harness files <code>{esc(short(sorted(files), 400))}</code></p>",
+        f"<p>Harness files <code>{esc(short(files, 400))}</code></p>",
         "</details>",
     ]
     return lines

@@ -200,15 +200,6 @@ def record_final_run(climb: Any, side: str, arm: Arm, seed: int, ran: Any) -> No
         raise ClimbStoppedError(f"a held-out run crashed: {problem}. Fix the cause and call finish() again")
 
 
-def climb_record_for_review(climb: Any) -> ClimbRecord:
-    """Return the climb's record for a read-only page, or an empty record when it has not started."""
-    campaign = Campaign(climb.campaign)
-    if not campaign.path.is_file():
-        return ClimbRecord(None, [], [], None, [], None)
-    with campaign._record() as current:
-        return climb._read(current)
-
-
 def _cell(text: str) -> str:
     """Return text that stays inside one Markdown table cell."""
     return " ".join(text.replace("|", "\\|").split())
@@ -252,13 +243,14 @@ def _result_lines(record: ClimbRecord) -> list[str]:
     ]
 
 
-def render_climb(climb: Climb, record: ClimbRecord, campaign: Ledger | None) -> str:
+def render_climb(climb: Climb, record: ClimbRecord, campaign: Ledger | None, warning: str = "") -> str:
     """Return the climb as Markdown: its fixed settings, every try, the held-out result, and exploration notes."""
     dev, held_out = climb.splits.dev, climb.splits.held_out
     margin = f" by more than {climb.margin:g}" if climb.margin else ""
-    lines = [
-        f"# Climb: {climb.name}",
-        "",
+    lines = [f"# Climb: {climb.name}", ""]
+    if warning:
+        lines += [f"**Warning.** {warning}", ""]
+    lines += [
         f"- Metric `{climb.metric}`, {climb.direction} is better.",
         f"- Development split `{dev.name}`: {dev.size} items. Held-out split `{held_out.name}`: {held_out.size} items.",
         f"- Seeds per try: {climb.seeds}. A try is kept when its mean score beats the best so far{margin}.",

@@ -27,14 +27,20 @@ from typing import Any
 from gauntlet.brief_rules import approval_of, sha
 from gauntlet.campaign import Campaign
 from gauntlet.checkin import CheckIn, checkins_path, read_checkins, record_checkin
-from gauntlet.climb_harness import climb_settings, harness_changes, refuse_harness_changes, validate_harness
+from gauntlet.climb_harness import (
+    climb_page_state,
+    climb_settings,
+    harness_changes,
+    read_climb,
+    refuse_open_changes,
+    validate_harness,
+)
 from gauntlet.climb_record import (
     ClimbRecord,
     ClimbResult,
     ClimbTry,
     beats,
     check_open,
-    climb_record_for_review,
     gain,
     record_final_run,
     render_climb,
@@ -49,7 +55,7 @@ from gauntlet.preflight.core import held_out_content_digest, overlapping_keys
 from gauntlet.review import render_climb_review
 from gauntlet.spec import Arm, Claim, RunContext, Splits
 from gauntlet.t_test import mean_t_test
-from gauntlet.verdict import ClimbStoppedError, SpecChangedError
+from gauntlet.verdict import ClimbStoppedError
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -126,17 +132,7 @@ class Climb:
 
     def _read(self, record: Ledger, *, allow: Any = None) -> ClimbRecord:
         """Return this climb's record, refusing settings or harness files that differ from the frozen ones."""
-        state = ClimbRecord.read(record, self.name)
-        settings = self._settings()
-        frozen = state.settings or settings
-        changed = [key for key, value in frozen.items() if key != "harness" and settings.get(key) != value]
-        if changed:
-            raise SpecChangedError(
-                f"climb {self.name!r} already runs with a different {', '.join(changed)}, so nothing was run. "
-                "Restore it, or start a climb with a new name"
-            )
-        refuse_harness_changes(self, state, allow)
-        return state
+        return read_climb(self, record, allow)
 
     def _admitted(self, record: Ledger, *, allow: Any = None) -> ClimbRecord:
         """Freeze the settings on first use, and refuse a brief's campaign or held-out items already used."""
@@ -215,6 +211,7 @@ class Climb:
             name = state.winner or (state.best.name if state.best else self.start.name)
             if name == self.start.name:
                 return None
+            refuse_open_changes(self, state)
             arms = {"start": self.start, "winner": winner_arm(self, state, name)}
             done = {(side, seed) for side in arms for seed in state.final_scores(side)}
             if state.winner is None:
@@ -248,15 +245,12 @@ class Climb:
 
     def sheet(self) -> str:
         """Return the climb so far as one Markdown page; it runs nothing."""
-        campaign = Campaign(self.campaign)
-        if not campaign.path.is_file():
-            return render_climb(self, ClimbRecord(None, [], [], None, [], None), None)
-        with campaign._record() as record:
-            return render_climb(self, self._read(record), record)
+        state, warning, campaign = climb_page_state(self)
+        return render_climb(self, state, campaign, warning)
 
     def spec_hash(self) -> str:
         """Return a stable hash of the climb's settings, excluding mutable harness hashes."""
-        settings = {key: value for key, value in self._settings().items() if key != "harness"}
+        settings = {key: value for key, value in climb_settings(self, strict=False).items() if key != "harness"}
         return sha({"name": self.name, **settings})
 
     def checkin(
@@ -293,4 +287,5 @@ class Climb:
         if checkin is None:
             items = self.checkins(path=path)
             checkin = items[-1] if items else None
-        return render_climb_review(self, climb_record_for_review(self), checkin=checkin, path=path)
+        state, warning, _ = climb_page_state(self)
+        return render_climb_review(self, state, checkin=checkin, path=path, warning=warning)

@@ -219,6 +219,11 @@ def _climb_next_steps(climb: Any, record: Any) -> list[str]:
             f"Attempt another change; {left} tries fit the remaining budget, or call `climb.finish()` "
             "once a try beats the start."
         ]
+    elif record.best is not None and record.best.name != climb.start.name:
+        steps = [
+            "Call `climb.finish()` to score the start and the winner on held-out data once, "
+            "after asking the person who owns the question."
+        ]
     else:
         steps = ["No try beat the start, so `finish()` leaves held-out data closed; report that or start a new climb."]
     return ["<h2>Next steps</h2>", *(f"<p>{inline(step)}</p>" for step in steps)]
@@ -230,12 +235,15 @@ def render_climb_review(
     *,
     checkin: CheckIn | None = None,
     path: str | Path | None = None,
+    warning: str = "",
 ) -> str:
     """Return a self-contained HTML review view for a Climb."""
     spend = spend_records(climb, path=path)
+    warning_lines = [f'<p class="status fail">{esc(warning)}</p>'] if warning else []
     lines = [
         *_page_head(climb),
         *climb_header(climb),
+        *warning_lines,
         _climb_bottom_line(climb, record),
         *climb_task(climb),
         *climb_what_done(climb, record),

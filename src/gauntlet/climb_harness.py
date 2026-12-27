@@ -6,11 +6,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from gauntlet.brief_rules import sha
+from gauntlet.campaign import Campaign
 from gauntlet.climb_record import ClimbRecord
 from gauntlet.fingerprint import canonical_json
 from gauntlet.harness import harness_files
+from gauntlet.ledger import Ledger
 from gauntlet.preflight.core import file_sha256
-from gauntlet.verdict import SpecChangedError
+from gauntlet.verdict import ClimbStoppedError, SpecChangedError
 
 if TYPE_CHECKING:
     from gauntlet.climb import Climb
@@ -58,7 +60,7 @@ def validate_harness(climb: Climb) -> None:
     layout(climb)
 
 
-def _hashes(climb: Climb, files: dict[str, tuple[Path, str | None]]) -> dict[str, str | None]:
+def _hashes(climb: Climb, files: dict[str, tuple[Path, str | None]], *, strict: bool = True) -> dict[str, str | None]:
     """Return the current hash of each harness file; a missing file is None and a pinned mismatch is refused."""
     current: dict[str, str | None] = {}
     for label, (path, pinned) in files.items():
@@ -66,7 +68,7 @@ def _hashes(climb: Climb, files: dict[str, tuple[Path, str | None]]) -> dict[str
             actual: str | None = file_sha256(path)
         except OSError:
             actual = None
-        if pinned is not None and actual != pinned:
+        if strict and pinned is not None and actual != pinned:
             raise SpecChangedError(
                 f"climb {climb.name!r}: harness file {label} has hash {actual or 'unreadable'}, "
                 f"but the climb pins {pinned}"
@@ -81,7 +83,7 @@ def current_harness(climb: Climb) -> dict[str, str | None]:
     return _hashes(climb, files)
 
 
-def climb_settings(climb: Climb) -> dict[str, Any]:
+def climb_settings(climb: Climb, *, strict: bool = True) -> dict[str, Any]:
     """Return a hash of each setting the first attempt freezes, and the frozen harness layout."""
     settings = {
         "metric": climb.metric,
@@ -97,7 +99,7 @@ def climb_settings(climb: Climb) -> dict[str, Any]:
     hashed: dict[str, Any] = {key: sha(value) for key, value in settings.items()}
     files, open_labels, shared = layout(climb)
     hashed["harness"] = {
-        "hashes": _hashes(climb, files),
+        "hashes": _hashes(climb, files, strict=strict),
         "open": sorted(open_labels),
         "shared": sorted(shared),
     }
@@ -223,3 +225,75 @@ def refuse_harness_changes(climb: Climb, state: ClimbRecord, allow: Any) -> None
         )
     current = _hashes(climb, found[0])
     _raise_changed(climb, frozen, found, current, expected, allow)
+
+
+def read_climb(climb: Climb, record: Ledger, allow: Any = None) -> ClimbRecord:
+    """Return a climb's record, refusing settings or harness files that differ from the frozen ones."""
+    state = ClimbRecord.read(record, climb.name)
+    settings = climb_settings(climb)
+    _refuse_settings(climb, state, settings)
+    refuse_harness_changes(climb, state, allow)
+    return state
+
+
+def _refuse_settings(climb: Climb, state: ClimbRecord, settings: dict[str, Any]) -> None:
+    """Raise when a frozen setting other than harness hashes differs from the current climb."""
+    frozen = state.settings or settings
+    changed = [key for key, value in frozen.items() if key != "harness" and settings.get(key) != value]
+    if changed:
+        raise SpecChangedError(
+            f"climb {climb.name!r} already runs with a different {', '.join(changed)}, so nothing was run. "
+            "Restore it, or start a climb with a new name"
+        )
+
+
+def _warning(climb: Climb, state: ClimbRecord, settings: dict[str, Any]) -> str:
+    """Return a warning naming tracked files that differ from what this climb expects, or an empty string."""
+    frozen = _frozen(state)
+    if frozen is None:
+        return ""
+    harness = settings.get("harness", {})
+    if sorted(harness.get("open", [])) != frozen.get("open", []):
+        raise SpecChangedError(
+            f"climb {climb.name!r} already runs with a different open_files list, so nothing was run. "
+            "Restore it, or start a climb with a new name"
+        )
+    changed = _changed(harness.get("hashes", {}), expected_harness(state) or {})
+    if not changed:
+        return ""
+    return (
+        f"Tracked file(s) changed since this climb froze them: {', '.join(sorted(changed))}. "
+        "The record below is what was scored; restore them or start a new climb."
+    )
+
+
+def review_state(climb: Climb, record: Ledger) -> tuple[ClimbRecord, str]:
+    """Return a climb's record and tracked-file warning for a read-only page, refusing changed settings."""
+    state = ClimbRecord.read(record, climb.name)
+    settings = climb_settings(climb, strict=False)
+    _refuse_settings(climb, state, settings)
+    return state, _warning(climb, state, settings)
+
+
+def climb_page_state(climb: Climb) -> tuple[ClimbRecord, str, Ledger | None]:
+    """Return the climb's record, tracked-file warning, and campaign ledger for a read-only page."""
+    campaign = Campaign(climb.campaign)
+    if not campaign.path.is_file():
+        return ClimbRecord(None, [], [], None, [], None), "", None
+    with campaign._record() as current:
+        state, warning = review_state(climb, current)
+        return state, warning, current
+
+
+def refuse_open_changes(climb: Climb, state: ClimbRecord) -> None:
+    """Refuse finish() when a try changed an open file during the climb."""
+    changed = sorted(
+        {label for entry in state.begun if isinstance(entry.get("harness"), dict) for label in entry["harness"]}
+    )
+    if not changed:
+        return
+    raise ClimbStoppedError(
+        f"climb {climb.name!r} changed open file(s) {', '.join(changed)} during the climb, so finish() "
+        "will not open held-out data. Keep each script version in its own file, name it and its SHA-256 "
+        "in the candidate, and start a new climb."
+    )
