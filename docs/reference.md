@@ -548,8 +548,8 @@ final_seeds=5, workers=1, harness=(), open_files=())` tries changes one after an
 `score(candidate, context)` has the same form as a Study's evaluator. `context.rung.label` is `"climb"` for a try
 and `"final"` for the held-out comparison, `context.rung.examples` is the split's size, and
 `context.rung.seeds` has no meaning. `harness` lists extra files to hash, such as data or config files, like a
-Study's `harness=`. `open_files` names files, such as a training script, that a try may change by declaring
-the file's new SHA-256 in its candidate; the list is frozen with the other settings.
+Study's `harness=`. `open_files` names files, such as training scripts, that a try chooses between by naming
+one of them and its SHA-256 in the candidate; the list is frozen with the other settings.
 
 - `climb.attempt(arm, reason=...)` scores one candidate on the development split and returns a `ClimbTry`
   with `score`, `kept`, and `problem`. The first attempt also scores the start. A try is kept when its mean
@@ -583,8 +583,8 @@ capped loss if divergence should count as a bad score instead of a crash.
 **What is frozen.** The first attempt freezes every argument except `campaign` and `workers`. A later change raises
 `SpecChangedError`. It also freezes the SHA-256 of every project module that `score` reaches through its
 globals, of every file listed under `harness=` (a list of relative paths, or a mapping of path to pinned
-SHA-256), and of every file in `open_files`. An edit to a scoring module or `harness=` file is refused
-with a message naming the changed file, even if the try declares the new hash. `attempt` and `finish`
+SHA-256), and of every file in `open_files`. An edit to a scoring module, `harness=` file, or `open_files`
+file is refused with a message naming the changed file, even if the try declares the new hash. `attempt` and `finish`
 refuse changed tracked files; `sheet()` and `review()` still show the recorded progress with a warning
 naming the changed files. As in a Study, data and
 config files and modules imported only inside `score` are not seen automatically, so list them under
@@ -594,16 +594,16 @@ share it. A climb recorded by an earlier version without harness hashes stays re
 retroactively checked. A new `name` starts a new climb with a new budget.
 
 **Candidates.** Use plain JSON values or functions. `finish` rebuilds a JSON winner from the record; for any
-other candidate, call `attempt` with it first in that process. A try may change a file named in
-`open_files` by including its new SHA-256 in the try's candidate; Gauntlet records the accepted change
-with that try and refuses an undeclared edit naming the file. For example
-`Arm("slower", {"lr": 0.1, "train_sha": "..."})`. `finish()` refuses before opening held-out data if
-any open file changed during the climb, because it will not swap or restore files and the start and
-winner must be scored with the code they used. The refusal names the files and says to keep each
-script version in its own file, name that file and its SHA-256 in the candidate, and start a new climb
-for the held-out comparison. The first attempt freezes the open-file hashes on disk at that moment, so
-an edit made before the first attempt is part of the frozen start and every try; restore the original
-before the first attempt if the start should use it.
+other candidate, call `attempt` with it first in that process. To try a different training script, keep
+each version in its own file, list them in `open_files`, and name the chosen file and its SHA-256 in the
+candidate. For example `Arm("slower", {"lr": 0.1, "train_file": "scripts/train_b.py", "train_sha": "..."})`.
+Changing an `open_files` file in place during a climb raises `SpecChangedError` before the try reserves
+runs, naming the file; restore it or start a new climb. A climb recorded by an earlier version may have
+accepted an open-file change; `finish()` refuses it before opening held-out data, and its review page says
+it cannot be finished, because it will not swap or restore files and the start and winner must be scored
+with the code they used. The first attempt freezes the open-file hashes on disk at that moment, so an edit
+made before the first attempt is part of the frozen start and every try; restore the original before the
+first attempt if the start should use it.
 
 **Seeds and margin.** In a simulation (not kept in this repository) with a fixed number of runs and no shortage of ideas, one seed with no
 margin ended higher than three seeds with a margin, although more than half of the changes it kept did

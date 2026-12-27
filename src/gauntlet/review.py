@@ -210,6 +210,12 @@ def _climb_next_steps(climb: Any, record: Any) -> list[str]:
         steps = ["Score the start and the first try with `climb.attempt(Arm(...), reason=...)`."]
     elif record.result is not None:
         steps = ["Report the held-out result; start a new climb for a new question."]
+    elif any(isinstance(entry.get("harness"), dict) and entry["harness"] for entry in record.begun):
+        steps = [
+            "An earlier try changed an open file during this climb, so this climb cannot be finished. "
+            "Keep each script version in its own file, name it and its SHA-256 in the candidate, "
+            "and start a new climb."
+        ]
     elif record.winner is not None:
         steps = ["Call `climb.finish()` to score the start and the winner on held-out data once."]
     elif record.ended and record.ended[-1].get("score") is None:

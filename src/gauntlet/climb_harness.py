@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any
 from gauntlet.brief_rules import sha
 from gauntlet.campaign import Campaign
 from gauntlet.climb_record import ClimbRecord
-from gauntlet.fingerprint import canonical_json
 from gauntlet.harness import harness_files
 from gauntlet.ledger import Ledger
 from gauntlet.preflight.core import file_sha256
@@ -27,7 +26,8 @@ _FROZEN = (
 )
 _OPEN = (
     "climb {name!r} already runs with different open file(s): {files}, so nothing was run. "
-    "Restore them, or include each changed file's new SHA-256 in the try's candidate"
+    "Restore them, or keep each script version in its own file, name it and its SHA-256 in the candidate, "
+    "and start a climb with a new name"
 )
 
 
@@ -116,19 +116,6 @@ def _frozen(state: ClimbRecord) -> dict[str, Any] | None:
     return None
 
 
-def expected_harness(state: ClimbRecord) -> dict[str, str | None] | None:
-    """Return the frozen harness hashes with the changes earlier tries declared, or None for an old record."""
-    frozen = _frozen(state)
-    if frozen is None:
-        return None
-    expected = dict(frozen["hashes"])
-    for entry in state.begun:
-        accepted = entry.get("harness")
-        if isinstance(accepted, dict):
-            expected.update(accepted)
-    return expected
-
-
 def _changed(current: dict[str, str | None], expected: dict[str, str | None]) -> dict[str, str | None]:
     """Return the current hashes of labels whose frozen and current hashes differ."""
     return {
@@ -146,23 +133,6 @@ def _changeable(
     return set(frozen.get("open", [])) - set(frozen.get("shared", [])) - scoring - shared
 
 
-def harness_changes(climb: Climb, state: ClimbRecord, allow: Any) -> dict[str, str | None]:
-    """Return the changed open-file hashes that are declared in ``allow``."""
-    frozen = _frozen(state)
-    expected = expected_harness(state)
-    if frozen is None or expected is None:
-        return {}
-    files, open_labels, shared = layout(climb)
-    current = _hashes(climb, files)
-    changeable = _changeable(frozen, files, open_labels, shared)
-    declared = canonical_json(allow)
-    return {
-        label: digest
-        for label, digest in _changed(current, expected).items()
-        if label in changeable and digest is not None and digest in declared
-    }
-
-
 def _refused_kinds(
     frozen: dict[str, Any],
     files: dict[str, tuple[Path, str | None]],
@@ -170,7 +140,7 @@ def _refused_kinds(
     shared: set[str],
     changed: dict[str, str | None],
 ) -> tuple[list[str], list[str], list[str]]:
-    """Return changed labels split into shared scoring/open, frozen scoring, and open undeclared."""
+    """Return changed labels split into shared scoring/open, frozen scoring, and open files."""
     scoring = set(files) - open_labels
     frozen_open = set(frozen.get("open", []))
     changeable = _changeable(frozen, files, open_labels, shared)
@@ -190,32 +160,10 @@ def _raise_files(climb: Climb, names: list[str], message: str) -> None:
         raise SpecChangedError(message.format(name=climb.name, files=", ".join(names)))
 
 
-def _raise_changed(
-    climb: Climb,
-    frozen: dict[str, Any],
-    found: tuple[dict[str, tuple[Path, str | None]], set[str], set[str]],
-    current: dict[str, str | None],
-    expected: dict[str, str | None],
-    allow: Any,
-) -> None:
-    """Raise when a changed file is frozen scoring code, shared with it, or an undeclared open file."""
-    changed = _changed(current, expected)
-    if not changed:
-        return
-    files, open_labels, shared = found
-    shared_changed, scoring_changed, open_changed = _refused_kinds(frozen, files, open_labels, shared, changed)
-    _raise_files(climb, shared_changed, _SHARED)
-    _raise_files(climb, scoring_changed, _FROZEN)
-    declared = canonical_json(allow) if allow is not None else ""
-    refused = [label for label in open_changed if (digest := current.get(label)) is None or digest not in declared]
-    _raise_files(climb, refused, _OPEN)
-
-
-def refuse_harness_changes(climb: Climb, state: ClimbRecord, allow: Any) -> None:
-    """Refuse a changed scoring file, a shared scoring/training file, or an undeclared open file."""
+def refuse_harness_changes(climb: Climb, state: ClimbRecord) -> None:
+    """Refuse a changed scoring file, a shared scoring/training file, or an open file."""
     frozen = _frozen(state)
-    expected = expected_harness(state)
-    if frozen is None or expected is None:
+    if frozen is None:
         return
     found = layout(climb)
     if sorted(found[1]) != frozen.get("open", []):
@@ -224,15 +172,22 @@ def refuse_harness_changes(climb: Climb, state: ClimbRecord, allow: Any) -> None
             "Restore it, or start a climb with a new name"
         )
     current = _hashes(climb, found[0])
-    _raise_changed(climb, frozen, found, current, expected, allow)
+    changed = _changed(current, frozen["hashes"])
+    if not changed:
+        return
+    files, open_labels, shared = found
+    shared_changed, scoring_changed, open_changed = _refused_kinds(frozen, files, open_labels, shared, changed)
+    _raise_files(climb, shared_changed, _SHARED)
+    _raise_files(climb, scoring_changed, _FROZEN)
+    _raise_files(climb, open_changed, _OPEN)
 
 
-def read_climb(climb: Climb, record: Ledger, allow: Any = None) -> ClimbRecord:
+def read_climb(climb: Climb, record: Ledger) -> ClimbRecord:
     """Return a climb's record, refusing settings or harness files that differ from the frozen ones."""
     state = ClimbRecord.read(record, climb.name)
     settings = climb_settings(climb)
     _refuse_settings(climb, state, settings)
-    refuse_harness_changes(climb, state, allow)
+    refuse_harness_changes(climb, state)
     return state
 
 
@@ -258,7 +213,7 @@ def _warning(climb: Climb, state: ClimbRecord, settings: dict[str, Any]) -> str:
             f"climb {climb.name!r} already runs with a different open_files list, so nothing was run. "
             "Restore it, or start a climb with a new name"
         )
-    changed = _changed(harness.get("hashes", {}), expected_harness(state) or {})
+    changed = _changed(harness.get("hashes", {}), frozen["hashes"])
     if not changed:
         return ""
     return (

@@ -30,7 +30,6 @@ from gauntlet.checkin import CheckIn, checkins_path, read_checkins, record_check
 from gauntlet.climb_harness import (
     climb_page_state,
     climb_settings,
-    harness_changes,
     read_climb,
     refuse_open_changes,
     validate_harness,
@@ -130,13 +129,13 @@ class Climb:
         """Return a hash of each setting the first attempt freezes, and the current harness hashes."""
         return climb_settings(self)
 
-    def _read(self, record: Ledger, *, allow: Any = None) -> ClimbRecord:
+    def _read(self, record: Ledger) -> ClimbRecord:
         """Return this climb's record, refusing settings or harness files that differ from the frozen ones."""
-        return read_climb(self, record, allow)
+        return read_climb(self, record)
 
-    def _admitted(self, record: Ledger, *, allow: Any = None) -> ClimbRecord:
+    def _admitted(self, record: Ledger) -> ClimbRecord:
         """Freeze the settings on first use, and refuse a brief's campaign or held-out items already used."""
-        state = self._read(record, allow=allow)
+        state = self._read(record)
         if state.winner is None:
             if approval_of(record) is not None:
                 raise ValueError(
@@ -158,24 +157,23 @@ class Climb:
         """
         if not reason.strip():
             raise ValueError("attempt(reason=...) must say why the change might help")
-        start = self._try(self.start, "the starting point", allow=arm.candidate)
+        start = self._try(self.start, "the starting point")
         if start.score is None:
             raise ClimbStoppedError(f"the starting point crashed, so no try can be compared with it: {start.problem}")
-        return self._try(arm, reason, allow=arm.candidate)
+        return self._try(arm, reason)
 
-    def _try(self, arm: Arm, reason: str, *, allow: Any = None) -> ClimbTry:
+    def _try(self, arm: Arm, reason: str) -> ClimbTry:
         """Return the arm's stored score, or reserve its runs, score it, and record whether it is kept."""
         self._arms[arm.name] = arm
         with Campaign(self.campaign)._record() as record:
-            state = self._admitted(record, allow=allow)
+            state = self._admitted(record)
             done = state.scored(arm.name)
             if done is not None:
                 if state.candidate(arm.name)["candidate_hash"] != sha(arm.candidate):
                     raise ValueError(f"{arm.name!r} already has a score for a different candidate; use a new name")
                 return done
             check_open(self, state)
-            changes = harness_changes(self, state, allow) if allow is not None else {}
-            started = try_started(self.name, arm, reason, self.seeds, changes)
+            started = try_started(self.name, arm, reason, self.seeds)
             place = record.append("climb_try_started", started)["seq"]
         scores: list[float] = []
         scored, calls = partial(self._scored, arm, scores), lambda seed: partial(score_seed, self, arm, "climb", seed)
