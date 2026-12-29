@@ -495,9 +495,11 @@ the call uses the head it read before building the check-in. Use one writer per 
 `Campaign.record_spend(job_id, dollars=..., seconds=..., source=..., path=None)` records a finished
 job's cost and duration once by job ID in the same sidecar file as check-ins (`checkins.jsonl` by
 default, or `path=`). Repeating the same job ID with the same values returns the stored record without
-appending; different values raise `ValueError`. `source` is required and labels where the numbers came
-from. The page shows "Recorded cost" and "Recorded duration" with their sources, separate from
-Gauntlet's cost units; core never imports or calls Compute. When the campaign lives on a shared volume
+appending; different values raise `ValueError`. The lookup and append share the sidecar's exclusive
+file lock, so concurrent submissions to the same sidecar are deduplicated on filesystems that honor
+that lock. On Windows, serialize sidecar writes externally. `source` is required and labels where the
+numbers came from. The page shows "Recorded cost" and "Recorded duration" with their sources, separate
+from Gauntlet's cost units; core never imports or calls Compute. When the campaign lives on a shared volume
 such as `/data`, pass a `path=` in the project repository so recording a cost needs no job there.
 
 ## `Brief`: a lead's frozen plan and researchers' variants

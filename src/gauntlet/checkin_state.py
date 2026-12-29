@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 import os
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -200,10 +202,9 @@ def checkins_head(path: Path) -> str:
     return entries[-1]["hash"] if entries else ""
 
 
-def append_sidecar(
-    path: str | Path, event: str, payload: dict[str, Any], *, expected_head: str | None = None, kind: str = "record"
-) -> None:
-    """Append one record to a sidecar ledger under a local lock, refusing a moved expected head."""
+@contextmanager
+def _locked_sidecar(path: str | Path) -> Iterator[Ledger]:
+    """Yield the verified sidecar with an exclusive file lock where supported."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("a", encoding="utf-8") as handle:
@@ -214,7 +215,15 @@ def append_sidecar(
         if len(complete) != len(data):
             with target.open("r+b") as writer:
                 writer.truncate(len(complete))
-        ledger = Ledger._reopen(target, complete)
+        yield Ledger._reopen(target, complete)
+
+
+def append_sidecar(
+    path: str | Path, event: str, payload: dict[str, Any], *, expected_head: str | None = None, kind: str = "record"
+) -> None:
+    """Append one record to a sidecar ledger under a local lock, refusing a moved expected head."""
+    target = Path(path)
+    with _locked_sidecar(target) as ledger:
         head = ledger.entries[-1]["hash"] if ledger.entries else ""
         if expected_head is not None and head != expected_head:
             raise ValueError(
@@ -284,16 +293,20 @@ def record_spend(
         raise ValueError("record_spend needs a source saying where the cost and duration came from")
     cost, duration = _non_negative("dollars", dollars), _non_negative("seconds", seconds)
     target = sidecar_path(root, path)
-    existing = next((item for item in read_spend(target) if item.get("job_id") == job), None)
-    repeated = _check_spend(existing, job, cost, duration, origin)
-    if repeated is not None:
-        return repeated
-    payload = {
-        "job_id": job,
-        "dollars": cost,
-        "seconds": duration,
-        "source": origin,
-        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-    }
-    append_sidecar(target, "spend", payload, kind="spend record")
-    return payload
+    with _locked_sidecar(target) as ledger:
+        existing = next(
+            (dict(entry["payload"]) for entry in ledger.events("spend") if entry["payload"].get("job_id") == job),
+            None,
+        )
+        repeated = _check_spend(existing, job, cost, duration, origin)
+        if repeated is not None:
+            return repeated
+        payload = {
+            "job_id": job,
+            "dollars": cost,
+            "seconds": duration,
+            "source": origin,
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+        ledger.append("spend", payload)
+        return payload
