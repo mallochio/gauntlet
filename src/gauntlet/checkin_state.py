@@ -4,15 +4,12 @@ from __future__ import annotations
 
 import math
 import os
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from gauntlet.ledger import Ledger, LedgerIntegrityError
-
-if sys.platform != "win32":
-    import fcntl
+from gauntlet.sidecar_lock import locked_sidecar
 
 CHECKIN_FILE = "checkins.jsonl"
 
@@ -205,16 +202,7 @@ def append_sidecar(
 ) -> None:
     """Append one record to a sidecar ledger under a local lock, refusing a moved expected head."""
     target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("a", encoding="utf-8") as handle:
-        if sys.platform != "win32":
-            fcntl.flock(handle, fcntl.LOCK_EX)
-        data = target.read_bytes()
-        complete = data[: data.rfind(b"\n") + 1]
-        if len(complete) != len(data):
-            with target.open("r+b") as writer:
-                writer.truncate(len(complete))
-        ledger = Ledger._reopen(target, complete)
+    with locked_sidecar(target) as ledger:
         head = ledger.entries[-1]["hash"] if ledger.entries else ""
         if expected_head is not None and head != expected_head:
             raise ValueError(
@@ -283,17 +271,17 @@ def record_spend(
     if not origin:
         raise ValueError("record_spend needs a source saying where the cost and duration came from")
     cost, duration = _non_negative("dollars", dollars), _non_negative("seconds", seconds)
-    target = sidecar_path(root, path)
-    existing = next((item for item in read_spend(target) if item.get("job_id") == job), None)
-    repeated = _check_spend(existing, job, cost, duration, origin)
-    if repeated is not None:
-        return repeated
-    payload = {
-        "job_id": job,
-        "dollars": cost,
-        "seconds": duration,
-        "source": origin,
-        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-    }
-    append_sidecar(target, "spend", payload, kind="spend record")
-    return payload
+    with locked_sidecar(sidecar_path(root, path)) as ledger:
+        spends = (entry["payload"] for entry in ledger.events("spend"))
+        existing = next((dict(item) for item in spends if item.get("job_id") == job), None)
+        if (repeated := _check_spend(existing, job, cost, duration, origin)) is not None:
+            return repeated
+        payload = {
+            "job_id": job,
+            "dollars": cost,
+            "seconds": duration,
+            "source": origin,
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+        ledger.append("spend", payload)
+        return payload
