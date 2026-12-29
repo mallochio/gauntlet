@@ -47,8 +47,8 @@ def _submit_together(
 
 
 def test_identical_simultaneous_submissions_record_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One record is added after an earlier one and a torn tail, and check-ins still chain onto it."""
     target = tmp_path / "checkins.jsonl"
-    # Include an earlier record and a torn tail: the original prefix must survive.
     append_sidecar(target, "checkin", {"author": "Amp"})
     prefix = target.read_bytes()
     with target.open("ab") as handle:
@@ -60,7 +60,6 @@ def test_identical_simultaneous_submissions_record_once(tmp_path: Path, monkeypa
     assert results == [ledger.entries[1]["payload"]] * 2
     assert sum(row["dollars"] for row in read_spend(target)) == 1.25
     assert sum(row["seconds"] for row in read_spend(target)) == 60
-    # Check-ins keep using the same hash chain and compare-and-append contract.
     head = checkins_head(target)
     append_sidecar(target, "checkin", {"author": "Sid"}, expected_head=head)
     with pytest.raises(ValueError, match="moved since"):
