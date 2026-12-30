@@ -16,6 +16,7 @@ The main public pieces are:
 
 * :mod:`gauntlet.brief` — a lead's frozen brief and the variants researchers try inside it.
 * :mod:`gauntlet.campaign` — every run for one question, its used items, and unconfirmed findings.
+* :mod:`gauntlet.proof` — exact witness and Lean checks, separate from statistical verdicts.
 * :mod:`gauntlet.review` — the generated HTML review view for a person and bounded check-in records.
 * :mod:`gauntlet.climb` — hill climbing toward the best metric, with one held-out check of the winner.
 * :mod:`gauntlet.referee` — an outside referee that keeps the held-out items until the confirm rung.
@@ -52,6 +53,7 @@ from gauntlet.gates import (
 from gauntlet.ladders import confirm, ladder, scale, screen
 from gauntlet.ledger import Ledger, LedgerIntegrityError
 from gauntlet.preflight import CheckResult, PreflightCheck, check, split_disjointness_check
+from gauntlet.proof import Lean, Proof, ProofOutcome
 from gauntlet.referee import Referee, RefereeError, serve_referee
 from gauntlet.registration import register_study
 from gauntlet.runner import StudyResult, run_study
@@ -102,9 +104,12 @@ __all__ = [
     "GauntletInternalError",
     "Guard",
     "Ladder",
+    "Lean",
     "Ledger",
     "LedgerIntegrityError",
     "PreflightCheck",
+    "Proof",
+    "ProofOutcome",
     "RunContext",
     "RunExcludedError",
     "SpecChangedError",

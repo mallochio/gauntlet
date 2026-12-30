@@ -1,11 +1,15 @@
 # gauntlet-ml
 
-> **Experimental.** Gauntlet is a research prototype. Its API may change, and a verdict is a decision
+> **Experimental.** Gauntlet is a research prototype. Its API may change, and a statistical verdict is a decision
 > under the assumptions you declare, not proof of a claim.
 
 Gauntlet lets a human research lead write down, in Python, what a research question means and how
-its answer will be judged. Researchers, whether people or coding agents, then invent freely inside
-those bounds. The runner makes them try several ideas before going deep, and makes each idea state
+its answer will be judged. Choose the evidence before looking at results. A `Proof` checks a construction
+or a Lean theorem against a fixed target. A `Study` tests an effect on fresh data. If the project asks
+both questions, [register both and report separate answers](examples/README.md#one-array-and-a-success-rate).
+
+In a `Brief`, researchers, whether people or coding agents, invent freely inside the lead's bounds.
+The runner makes them try several ideas before going deep, and makes each idea state
 in advance what result would kill it. It keeps the whole team inside one budget and lets one chosen
 idea face the held-out data once. Every verdict goes into a tamper-evident ledger.
 
@@ -56,14 +60,14 @@ any ML code you can call from Python, and the examples start with language model
 
 | You want to | Use |
 | --- | --- |
+| Check an exact witness or a Lean theorem | [`Proof`](docs/reference.md#proof-exact-checks) |
 | Reach the highest metric you can | [`Climb`](#a-climb-raise-a-metric-within-a-budget) |
 | Look for something new in data | [`Campaign.explored` and `finding`](docs/reference.md#explore-findings-that-stay-unconfirmed) |
-| Test one claim | [`Study`](#a-study-is-a-claim-its-checks-and-a-ladder-of-runs) |
+| Test one statistical claim | [`Study`](#a-study-is-a-claim-its-checks-and-a-ladder-of-runs) |
 | Test one question with several ideas or researchers | [`Brief`](#a-brief-the-lead-fixes-the-ends-researchers-invent-the-means) |
 
 They can share a campaign directory, which refuses as held-out data any item that something in it already
-opened, developed on, or explored. The one exception is an approved brief: its campaign takes no climb or
-separate study.
+opened, developed on, or explored. An approved brief's campaign takes only its variants.
 
 ## A climb: raise a metric within a budget
 

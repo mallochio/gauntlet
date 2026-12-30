@@ -1,9 +1,10 @@
-# Gauntlet: turn a research claim into a study that runs
+# Gauntlet: choose the evidence for a claim
 
-> **Experimental.** `gauntlet` is a research prototype. Its API may change, and a verdict is a
+> **Experimental.** `gauntlet` is a research prototype. Its API may change, and a statistical verdict is a
 > decision under the assumptions you declare, not proof of a claim.
 
-Gauntlet is a small Python layer around your own training and evaluation code. You write one
+For an exact claim, start with the [array example](#one-array-and-a-success-rate) or the
+[Lean example](../docs/reference.md#proof-exact-checks). For a statistical claim, write one
 `Study`: the claim, the two things you compare, the data that may score them, the checks your code
 must pass, and a ladder of runs that cost more as they go. Gauntlet runs the cheap rungs first,
 stops as soon as the claim is hopeless, reads the held-out data once, and writes the verdict to a
@@ -13,6 +14,7 @@ You need a little Python and some machine learning. The
 [Study reference](../docs/reference.md) lists every field and message.
 
 - [Install](#install)
+- [One array and a success rate](#one-array-and-a-success-rate)
 - [Write your study from the template](#write-your-study-from-the-template)
 - [Read the verdict](#read-the-verdict)
 - [A lead's brief and researchers' variants](#a-leads-brief-and-researchers-variants)
@@ -47,6 +49,25 @@ Gauntlet itself needs only the standard library; torch is for the examples.
 `uv run python -m examples.quickstart` checks a study around a fake evaluator in a second. Add
 `--sheet` to print its spec sheet, or `--run` to run it into `runs/tiny-lift`, the ledger the guide's
 reading example reads.
+
+## One array and a success rate
+
+Run `uv run python -m examples.arrays` from the checkout. No torch or Lean needed.
+[`arrays.py`](arrays.py) registers both claims before checking either:
+
+1. Does this four-row, three-column binary array contain `00`, `01`, `10` and `11` on every pair
+   of columns? [`covering.py`](covering.py) checks the dimensions and alphabet, then counts distinct
+   patterns on each column pair. The first submission lacks `00` on pairs (1, 3) and (2, 3).
+   Changing the first row from `001` to `000` gives a `witness_checked` result for the second submission.
+2. Does fixing the first two columns to enumerate all pairs make the generator succeed more often
+   than drawing every bit at random? A separate `Study` scores each generated array with the same
+   checker and compares success rates on fresh trials. Its interval covers seed variation for this size.
+   Rerunning rechecks both arrays and reuses the stored study result without reopening held-out data.
+
+For a larger negative control, strip spaces from [Smolen's 18×20 array](https://github.com/chrispbsmolen/ca-tools/blob/e5ee0d821a17989d03fc57a8ec11738f61ae6d20/table/arrays/CA_18_3_20_2.txt)
+and append `110111000100110001` as a column, top to bottom. The original passes `CA(18;3,20,2)`.
+Register the extension separately as `CA(18;3,21,2)`: columns 7, 17 and 21 lack `010` and `101`.
+This rejects the extension and says nothing about whether another 21-column array exists.
 
 ## Write your study from the template
 

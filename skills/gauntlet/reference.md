@@ -1,10 +1,10 @@
 # Gauntlet reference
 
-Use `Climb` first as `SKILL.md` describes. This file holds the `Study` and `Brief` details, approvals, held-out and rerun rules, and the deeper reference for when someone needs to claim that an idea truly works.
+Use `SKILL.md` to choose the evidence first. This file covers statistical studies, approvals, held-out data and reruns. For exact checks see `Proof` in the repository's `docs/reference.md`.
 
 ## What Gauntlet is for
 
-Pick the smallest thing that fits: `Climb` to reach the highest metric, `Campaign.explored` and `finding` to look for something new in data, a `Study` to test one claim, and a `Brief` to test one question with several ideas or researchers.
+Pick the smallest thing that fits: `Climb` to reach the highest metric, `Campaign.explored` and `finding` to look for something new in data, a `Study` to test one statistical claim, and a `Brief` to test one question with several ideas or researchers.
 
 A `Study` names a falsifiable claim: two arms (baseline and treatment), one metric, a paired t-test at the confirm rung, preflight checks, and a ladder of increasingly expensive rungs. Only the last rung, confirm, reads held-out data, and it opens it once. A verdict (`CONFIRMED`, `REFUTED`, `INCONCLUSIVE`, `KILLED`, `UNPROMISING`, `UNAFFORDABLE`, `INADMISSIBLE`) goes into a hash-chained ledger.
 

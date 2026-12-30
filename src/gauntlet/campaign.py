@@ -164,11 +164,11 @@ class Campaign:
             record.append("finding", {"text": text, "evidence": evidence})
 
     def sheet(self) -> str:
-        """Return the findings and explored items as Markdown; it writes nothing."""
+        """Return exact checks, findings and explored items as Markdown."""
         lines: list[str] = []
         if self.path.is_file():
             with self._record() as record:
-                lines = notes(record)
+                lines = _proofs(record) + notes(record)
         return "\n".join([f"# Campaign: {self.root.name}", "", *(lines or ["Nothing explored yet.", ""])])
 
     def catch_up(self, study: Study, ledger: Ledger) -> None:
@@ -217,6 +217,21 @@ class Campaign:
             outcome = open_split(claim)
             _record_openings(record, run, held_out, ledger)
             return outcome
+
+
+def _proofs(record: Ledger) -> list[str]:
+    """Show each submission under its own target, never as a statistical verdict or priority claim."""
+    lines: list[str] = []
+    checks = record.events("proof_check")
+    for entry in record.events("proof"):
+        plan = entry["payload"]
+        lines += [f"## Exact check: {plan['name']} ({plan['verifier']['kind']})", "", plan["target"], ""]
+        attempts = [check["payload"] for check in checks if check["payload"]["proof"] == entry["hash"]]
+        lines.extend(f"- `{attempt['candidate_sha256'][:12]}`: {attempt['outcome']}" for attempt in attempts)
+        if not attempts:
+            lines.append("No submissions yet.")
+        lines.append("")
+    return lines
 
 
 def _verify_continuations(root: Path, record: Ledger) -> None:
