@@ -4,17 +4,19 @@
 > decision under the assumptions you declare, not proof of a claim.
 
 For an exact claim, start with the [array example](#one-array-and-a-success-rate) or the
-[Lean example](../docs/reference.md#proof-exact-checks). For a statistical claim, write one
+[Lean example](../docs/reference.md#proof-exact-checks). For a fixed method on fixed data, with no
+training, start with [the spelling example](#a-fixed-method-on-fixed-data). For a statistical claim, write one
 `Study`: the claim, the two things you compare, the data that may score them, the checks your code
 must pass, and a ladder of runs that cost more as they go. Gauntlet runs the cheap rungs first,
 stops as soon as the claim is hopeless, reads the held-out data once, and writes the verdict to a
 tamper-evident ledger.
 
-You need a little Python and some machine learning. The
-[Study reference](../docs/reference.md) lists every field and message.
+You need a little Python. The template trains a tiny language model; the spelling and array examples
+need no machine learning. The [Study reference](../docs/reference.md) lists every field and message.
 
 - [Install](#install)
 - [One array and a success rate](#one-array-and-a-success-rate)
+- [A fixed method on fixed data](#a-fixed-method-on-fixed-data)
 - [Write your study from the template](#write-your-study-from-the-template)
 - [Read the verdict](#read-the-verdict)
 - [A lead's brief and researchers' variants](#a-leads-brief-and-researchers-variants)
@@ -45,7 +47,7 @@ uv sync
 uv pip install --index-url https://download.pytorch.org/whl/cpu torch numpy
 ```
 
-Gauntlet itself needs only the standard library; torch is for the examples.
+Gauntlet itself needs only the standard library; torch is for the language-model examples.
 `uv run python -m examples.quickstart` checks a study around a fake evaluator in a second. Add
 `--sheet` to print its spec sheet, or `--run` to run it into `runs/tiny-lift`, the ledger the guide's
 reading example reads.
@@ -68,6 +70,31 @@ For a larger negative control, strip spaces from [Smolen's 18×20 array](https:/
 and append `110111000100110001` as a column, top to bottom. The original passes `CA(18;3,20,2)`.
 Register the extension separately as `CA(18;3,21,2)`: columns 7, 17 and 21 lack `010` and `101`.
 This rejects the extension and says nothing about whether another 21-column array exists.
+
+## A fixed method on fixed data
+
+Many studies in epigraphy, linguistics, archaeology and other corpus fields apply a deterministic method to
+a fixed set of records: no training, no seed and no compute to scale. Run
+`uv run python -m examples.spelling` for the dry run and add `--run` to run it into `runs/spelling`.
+[`spelling.py`](spelling.py) asks whether folding spelling variants, such as `θ` for `th`, lets a fixed word
+list match a larger share of each inscription's words. It differs from the template in four places:
+
+- **The unit is the inscription.** The evaluator returns one score per inscription in
+  `info["item_scores"]`, keyed by a stable id. Score related rows, such as copies or fragments of one
+  object, as one unit, because the interval treats units as independent. A shared `cluster_key` keeps
+  related rows on one side of the split but does not change the interval.
+- **`Claim(covers="seeds_and_items")` decides the verdict.** The method gives the same answer at every
+  seed, so the interval comes from the inscriptions: the paired t interval across held-out inscriptions.
+  The dry run's and summary's seed warnings are expected. Set `expected_item_sd` from the development
+  data, as the example does, and set `expected_seed_sd` small.
+- **The ladder is one screen and the confirm rung, with two seeds.** Both rungs use the same compute.
+  The screen reads only development inscriptions and the confirm rung reads the held-out ones once.
+- **The data is frozen.** The example draws a synthetic corpus from a fixed seed to stay offline. A real
+  study reads a file listed under `harness=`, so an edit changes the spec hash.
+
+The verdict speaks for inscriptions like the held-out ones, only if nobody has already scored or studied
+them. When the whole corpus has been read, there is nothing left to hold out; record what you found with
+`Campaign.finding` and test it on new material.
 
 ## Write your study from the template
 
@@ -348,7 +375,8 @@ recorded result of one such study.
   seed for the check to see. If your training sometimes diverges, use at least ten seeds and read the
   per-seed results in the ledger.
 - **Two arms, one metric, one look.** A study compares one baseline with one treatment using a
-  paired t-test on seed-level results. Guard metrics can veto. There is no multi-arm design and no
+  paired t-test on seed-level results, or on item-level results with `covers="seeds_and_items"`.
+  Guard metrics can veto. There is no multi-arm design and no
   test of equivalence.
 - **The interval speaks for the items you ran.** For a claim about new items like these, set
   `Claim(covers="seeds_and_items")` and return item scores; it needs many more items. With 0-or-1
@@ -367,6 +395,9 @@ recorded result of one such study.
   is refused, except that a crash after a held-out write and before its campaign record, followed by a cut
   of that ledger record, still repeats the look.
 - **This is an input boundary, not a sandbox.** Gauntlet withholds held-out items from evaluator inputs before confirm. Code in the same process can still find them in files, module globals, or Python frames and objects.
+- **Not every research question is a comparison of two methods.** Readings, datings or attributions of
+  single objects, estimates with no comparison, and arguments from a few hand-picked cases do not fit a
+  Study. Neither does a corpus with no unread material left to hold out.
 - **It runs your code in your process.** There is no scheduler, GPU provisioning, or retry. A long
   study is a series of runs on the same directory.
 

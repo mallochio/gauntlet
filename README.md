@@ -4,7 +4,9 @@
 > under the assumptions you declare, not proof of a claim.
 
 Gauntlet lets a human research lead write down, in Python, what a research question means and how
-its answer will be judged. Choose the evidence before looking at results. A `Proof` checks a construction
+its answer will be judged, in any field where the answer comes from running code: training a model,
+applying a fixed method to a corpus or catalogue, or checking a construction. Choose the evidence before
+looking at results. A `Proof` checks a construction
 or a Lean theorem against a fixed target. A `Study` tests an effect on fresh data. If the project asks
 both questions, [register both and report separate answers](examples/README.md#one-array-and-a-success-rate).
 
@@ -40,6 +42,11 @@ The run takes about a second and ends like this:
 Verdict: CONFIRMED
 ```
 
+**No training, seeds or compute ladder?** [`examples/spelling.py`](examples/spelling.py) tests a fixed
+rule on fixed texts: does folding spelling variants let a word list match more of each inscription? Run
+`uv run python -m examples.spelling --run`. [Which research fits](#which-research-fits) says when this shape
+works and when it does not.
+
 **Next, try a real language model on a CPU.** [`examples/template.py`](examples/template.py) fine-tunes a
 tiny character model on addition in about 15 seconds. [The guide](examples/README.md) walks through
 copying it for your own question.
@@ -53,8 +60,7 @@ uv run python -m examples.template --seeds 12 --campaign runs/sft
 **Installing it as a library.** `gauntlet-ml` is not on PyPI yet, so `pip install gauntlet-ml` fails.
 `pip install "gauntlet-ml @ git+https://github.com/mallochio/gauntlet"` works. uv's built-in git client
 refuses this repository, which uses SHA-256 commit IDs, so with uv clone first and run
-`uv pip install ./gauntlet`. Gauntlet works on
-any ML code you can call from Python, and the examples start with language models.
+`uv pip install ./gauntlet`. Gauntlet calls any scoring code you can call from Python.
 
 ## Pick the smallest thing that fits
 
@@ -68,6 +74,31 @@ any ML code you can call from Python, and the examples start with language model
 
 They can share a campaign directory, which refuses as held-out data any item that something in it already
 opened, developed on, or explored. An approved brief's campaign takes only its variants.
+
+## Which research fits
+
+| Your project | How to use Gauntlet |
+| --- | --- |
+| Training models, where runs vary with the seed | A `Study` with seeds and a ladder of rising compute, as in the quickstart and the template. |
+| A fixed method on fixed data, such as a rule, a count or a lookup applied to inscriptions, sherds or survey records | A `Study` whose evaluator returns one score per independent unit (an inscription, a site, an object) in `info["item_scores"]`, with `Claim(covers="seeds_and_items")`, two seeds and a screen and confirm rung, as in [`spelling.py`](examples/spelling.py). The seeds give identical scores, so the interval is the paired t interval across units. |
+| An exact claim: a construction, a counterexample or a theorem | A `Proof` with an exhaustive witness checker or Lean. A failed attempt leaves the claim open. |
+| A project with both | Register both before either runs, and report each answer separately. |
+
+**The statistics need untouched, independent units.** A `Study` compares two methods by the mean of one
+score, and its verdict speaks for units like the held-out ones. It does not fit:
+
+- **A corpus you have already read in full.** Held-out data must be units nobody has scored or inspected,
+  such as newly published inscriptions or a later excavation season. If none exist, record what you saw with
+  `Campaign.finding`, which stays unconfirmed.
+- **A handful of hand-picked cases.** Eight probe words cannot speak for other words. Score related rows as
+  one unit, such as an artifact or a lemma family, and expect to need many units, often a hundred or more;
+  `study.check()` says how many.
+- **Claims that are not a difference between two methods.** A reading of one inscription, the date or
+  attribution of one object, an estimate with no comparison, a ranking of one shared list, a test that two
+  methods are equivalent, or a comparison of several methods at once. Argue these in the paper, with a
+  separate prespecified analysis where one exists.
+- **Lean proofs that import Mathlib or project modules.** `Proof` checks Lean's default imports only; see
+  [the reference](docs/reference.md#proof-exact-checks).
 
 ## A climb: raise a metric within a budget
 
@@ -91,8 +122,9 @@ has the rules.
 
 ## A study is a claim, its checks, and a ladder of runs
 
-This is the whole quickstart study. Your `score` function trains and scores one arm, for one seed, at
-one rung's compute. Gauntlet calls it and ships no trainer.
+This is the whole quickstart study. Your `score` function scores one arm, for one seed, at one rung's
+compute, by training a model or by applying a fixed method to the rung's items. Gauntlet calls it and ships
+no trainer.
 
 ```python
 from gauntlet import Arm, Claim, Split, Splits, Study, run_study
@@ -224,6 +256,8 @@ Gauntlet is the better way for a person to work interactively with an agent.
   no multi-arm design and no equivalence test.
 - The three example briefs are drafts. Their claim numbers are guesses until a CPU pilot measures them.
 - On Windows the folder and campaign locks are skipped, so run one process per campaign.
+- A Lean `Proof` accepts only Lean's default imports, so a proof that needs Mathlib is checked outside
+  Gauntlet and recorded as an unconfirmed finding.
 - [The guide's limits](examples/README.md#limits) and [the reference](docs/reference.md#known-limits) list the
   rest.
 

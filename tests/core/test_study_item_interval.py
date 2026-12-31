@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import random
 import statistics
@@ -22,6 +23,7 @@ from gauntlet import (
     Verdict,
     run_study,
 )
+from examples.spelling import LEXICON, build_study, fold
 from gauntlet.item_interval import seed_item_interval
 from gauntlet.item_simulation import ItemConfig, format_table, run_row
 from gauntlet.t_test import mean_t_test
@@ -265,3 +267,20 @@ def test_no_effect_with_seed_by_item_interaction_and_no_seed_spread_rarely_confi
             assert interval is not None
             confirmed += interval.ci_low > 0
         assert confirmed / 4000 <= 0.025
+
+
+def test_a_deterministic_method_on_fixed_texts_gets_the_paired_interval_across_texts(tmp_path: Path) -> None:
+    """With no seed noise, the deciding interval is the textbook paired t interval over held-out inscriptions."""
+    study = build_study()
+    result = run_study(study, tmp_path / "fold")
+    gains = []
+    for text in study.splits.held_out.items:
+        words = text["words"]
+        gains.append((sum(fold(w) in LEXICON for w in words) - sum(w in LEXICON for w in words)) / len(words))
+    half = t_quantile(0.975, len(gains) - 1) * statistics.stdev(gains) / math.sqrt(len(gains))
+    low, high = statistics.fmean(gains) - half, statistics.fmean(gains) + half
+
+    assert result.verdict is Verdict.CONFIRMED
+    assert f"({low:+.4f} to {high:+.4f})" in result.reason
+    same = run_study(dataclasses.replace(study, treatment=Arm("exact again", False)), tmp_path / "same")
+    assert same.verdict is not Verdict.CONFIRMED

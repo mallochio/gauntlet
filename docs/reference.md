@@ -37,7 +37,16 @@ trusts Python and the verifier, cannot tell if it ignores a condition, and does 
 
 **Lean.** Use a trusted Linux toolchain directory containing `bin/lake` (tested with
 [Lean 4.35.0](https://github.com/leanprover/lean4/releases/tag/v4.35.0)), with `bwrap` on `PATH` and working
-user namespaces. This path supports one proposition using Lean's default imports, without project dependencies.
+user namespaces. This path supports one proposition using the modules that ship with Lean (`Init`, `Std`
+and `Lean`).
+
+**Lean projects with dependencies do not fit yet.** A target that needs Mathlib or a project module cannot be
+stated, and a submission that imports one fails to build and ends `REJECTED`, which leaves the claim open
+and says nothing about the proof. Lake's comparator can resolve dependencies, but its sandbox hides home and
+temporary directories. A prebuilt Mathlib would have to sit outside them, or inside the checked project's
+writable `.lake`, where the submission's own build could change it. Gauntlet does not set that up. Check such a proof with the project's own
+pinned build and `#print axioms`, and record the result with `Campaign.finding` and its evidence; the sheet
+shows it as unconfirmed.
 
 ```python
 import os
@@ -101,7 +110,7 @@ print(study.check(pilot=False))
 | `hypothesis` | `str` | required | The claim in one sentence. Printed in the summary. Cannot be empty. |
 | `baseline` | `Arm` | required | The reference arm. |
 | `treatment` | `Arm` | required | The arm being tested. Its name must differ from the baseline's. |
-| `evaluator` | callable | required | `(candidate, context) -> EvaluationResult` or `-> dict[str, float]`. It trains and scores one arm, rung, and seed. |
+| `evaluator` | callable | required | `(candidate, context) -> EvaluationResult` or `-> dict[str, float]`. It scores one arm, rung, and seed, training first if the method trains. |
 | `splits` | `Splits` | required | The development split used by screens and the held-out split used by the confirm rung. |
 | `claim` | `Claim` | `Claim()` | The metric, effect size, error rate, power, noise prior, and guards. |
 | `ladder` | `Ladder` | `Ladder()` | The rungs, their compute scales and costs, the seed range, and the budget. |
@@ -110,6 +119,12 @@ print(study.check(pilot=False))
 | `harness` | list of paths, or a mapping of path to SHA-256 | `()` | Files to hash beside the ones Gauntlet finds, such as data files. A mapping pins each hash in the commit. Passing it also turns on the core checks. |
 | `why` | `str` | `""` | Why the study exists, in your words. Printed by `study.check()` and in the summary, and hashed when set. |
 | `population` | `str` | `""` | What the result speaks for, such as "a tiny character model learning addition". Printed and hashed like `why`. |
+
+A deterministic method on fixed data, such as a rule applied to a corpus, needs no seeds or compute
+ladder. Return one score per independent unit in `info["item_scores"]`, set
+`Claim(covers="seeds_and_items")`, and use `ladder(screen(1), confirm(1), seeds=2, items=n)`. The two
+seeds give the same scores, so the deciding interval is the paired t interval across held-out units.
+[`examples/spelling.py`](../examples/spelling.py) is one.
 
 Construction rejects malformed plans: a budget that cannot reach the confirm rung, overlapping
 development and held-out splits, malformed
