@@ -1,8 +1,8 @@
-# Write a Study
+# Gauntlet reference
 
 !!! warning "Experimental"
     `gauntlet` is a research prototype. Its API may change without a deprecation period, and a
-    verdict is a decision under the assumptions you declare, not proof of a scientific claim.
+    statistical verdict is a decision under the assumptions you declare, not proof of a scientific claim.
 
 A Study is an executable research spec. It names two arms, the claim they test, the data that may
 score them, the checks that must pass, and a ladder of increasingly expensive runs. Gauntlet runs
@@ -11,6 +11,72 @@ claim once on a held-out split that is opened once.
 
 Start with the [Gauntlet guide](../examples/README.md) if you have not written
 a Study before. This page is the reference for every field and message.
+
+## Proof: exact checks
+
+Choose the claim and verifier before search. `register()` freezes the exact target text, verifier and
+timeout in `campaign.jsonl` under one name and returns the registration record's hash. Registering
+the same plan again returns that hash. Changing the plan under that name raises `SpecChangedError`.
+Use a new name for a new claim. `check` requires a registration and runs the verifier afresh each time.
+
+```python
+from gauntlet import Campaign, Proof, ProofOutcome
+
+proof = Proof(name="pairs", target="CA(4;2,3,2)", verifier="examples/covering.py", campaign="runs/pairs")
+proof.register()
+outcome = proof.check("000\n011\n101\n110")
+assert outcome is ProofOutcome.WITNESS_CHECKED
+print(Campaign("runs/pairs").sheet())
+```
+
+**Witness.** Supply a trusted, deterministic, self-contained Python file. Review its `verify(target, candidate)`
+against the full claim independently of the search code. Gauntlet runs a copy of the registered bytes with
+`python -I -S` in a temporary directory, passing both strings as data. Only a literal `True` and a clean exit
+accept. The record pins the source and runner hashes and Python version. This is not a sandbox. Gauntlet
+trusts Python and the verifier, cannot tell if it ignores a condition, and does not pin external files it reads.
+
+**Lean.** Use a trusted Linux toolchain directory containing `bin/lake` (tested with
+[Lean 4.35.0](https://github.com/leanprover/lean4/releases/tag/v4.35.0)), with `bwrap` on `PATH` and working
+user namespaces. This path supports one proposition using the modules that ship with Lean (`Init`, `Std`
+and `Lean`).
+
+**Lean projects with dependencies do not fit yet.** A target that needs Mathlib or a project module cannot be
+stated, and a submission that imports one fails to build and ends `REJECTED`, which leaves the claim open
+and says nothing about the proof. Lake's comparator can resolve dependencies, but its sandbox hides home and
+temporary directories. A prebuilt Mathlib would have to sit outside them, or inside the checked project's
+writable `.lake`, where the submission's own build could change it. Gauntlet does not set that up. Check such a proof with the project's own
+pinned build and `#print axioms`, and record the result with `Campaign.finding` and its evidence; the sheet
+shows it as unconfirmed.
+
+```python
+import os
+from gauntlet import Lean, Proof, ProofOutcome
+
+proof = Proof(name="zero", target="∀ n : Nat, 0 + n = n", verifier=Lean(os.environ["GAUNTLET_LEAN"]),
+              campaign="runs/zero")
+proof.register()
+outcome = proof.check("theorem gauntlet_target : ∀ n : Nat, 0 + n = n := Nat.zero_add")
+assert outcome is ProofOutcome.LEAN_CHECKED
+```
+
+Gauntlet puts the trusted proposition in `Challenge.lean` with a placeholder proof and the entire submission
+in a separate `Solution.lean`. [Lake's comparator](https://github.com/leanprover/lean4/blob/v4.35.0/src/lake/Lake/CLI/Help.lean#L403-L499)
+compares `gauntlet_target` with the challenge, checks the proof's dependencies against `propext`, `Quot.sound`
+and `Classical.choice`, and replays it in the kernel. A helper alone, a weaker theorem or a proof depending
+on `sorry` cannot pass. The registration pins the comparison settings, tool binaries, Lean shared libraries
+and bubblewrap by content. Trust the target's translation, installed toolchain (including its standard library),
+sandbox and host. This does not authenticate the installation or protect against someone replacing the record.
+Run `uv run pytest tests/core/test_proof.py -m extra` with `GAUNTLET_LEAN` set to test this path.
+
+**Evidence.** Each `proof_check` links the registration hash, SHA-256 of the UTF-8 submission and outcome.
+Keep the text separately to replay it. `REJECTED`, `ERROR` and `TIMEOUT` (default limit 30 seconds) leave the
+claim open. Missing tools or files can raise before a check starts. No outcome establishes priority. Check
+earlier dated submissions and publications separately. A `finding` stays unconfirmed.
+
+For [mixed questions](../examples/arrays.py), register the `Study` in its own run directory under the same
+campaign before either check. Proofs never open the held-out split or write a statistical verdict. The
+campaign treats target and submission strings as explored items. Register any underlying datasets you
+inspect with `Campaign.explored` in their original item form. An approved brief admits only its own variants.
 
 ## The shape of a Study
 
@@ -44,7 +110,7 @@ print(study.check(pilot=False))
 | `hypothesis` | `str` | required | The claim in one sentence. Printed in the summary. Cannot be empty. |
 | `baseline` | `Arm` | required | The reference arm. |
 | `treatment` | `Arm` | required | The arm being tested. Its name must differ from the baseline's. |
-| `evaluator` | callable | required | `(candidate, context) -> EvaluationResult` or `-> dict[str, float]`. It trains and scores one arm, rung, and seed. |
+| `evaluator` | callable | required | `(candidate, context) -> EvaluationResult` or `-> dict[str, float]`. It scores one arm, rung, and seed, training first if the method trains. |
 | `splits` | `Splits` | required | The development split used by screens and the held-out split used by the confirm rung. |
 | `claim` | `Claim` | `Claim()` | The metric, effect size, error rate, power, noise prior, and guards. |
 | `ladder` | `Ladder` | `Ladder()` | The rungs, their compute scales and costs, the seed range, and the budget. |
@@ -53,6 +119,12 @@ print(study.check(pilot=False))
 | `harness` | list of paths, or a mapping of path to SHA-256 | `()` | Files to hash beside the ones Gauntlet finds, such as data files. A mapping pins each hash in the commit. Passing it also turns on the core checks. |
 | `why` | `str` | `""` | Why the study exists, in your words. Printed by `study.check()` and in the summary, and hashed when set. |
 | `population` | `str` | `""` | What the result speaks for, such as "a tiny character model learning addition". Printed and hashed like `why`. |
+
+A deterministic method on fixed data, such as a rule applied to a corpus, needs no seeds or compute
+ladder. Return one score per independent unit in `info["item_scores"]`, set
+`Claim(covers="seeds_and_items")`, and use `ladder(screen(1), confirm(1), seeds=2, items=n)`. The two
+seeds give the same scores, so the deciding interval is the paired t interval across held-out units.
+[`examples/spelling.py`](../examples/spelling.py) is one.
 
 Construction rejects malformed plans: a budget that cannot reach the confirm rung, overlapping
 development and held-out splits, malformed
