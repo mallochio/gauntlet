@@ -57,6 +57,13 @@ uv run python -m examples.template --check
 uv run python -m examples.template --seeds 12 --campaign runs/sft
 ```
 
+**Starting a research project.** From the research project's root, run the [skill's setup script](skills/gauntlet/scripts/setup.sh)
+with `proof`, `search`, `climb`, `study` or `brief` to copy an editable starter. For example, with a verified
+Gauntlet checkout next door, use `GAUNTLET_REV=$(git -C ../gauntlet rev-parse HEAD) sh ../gauntlet/skills/gauntlet/scripts/setup.sh proof`.
+Use a commit available on the remote. The script uses native Git and uv or pip, saves the commit in `GAUNTLET_REV`
+and installs into `.venv`. Keep the pin, ignore `.vendor/` and `.venv/`, and follow the [starter guide](skills/gauntlet/SKILL.md).
+Omit the starter to reinstall the recorded version. Keep registered work on its [original pin](docs/releases.md).
+
 **Installing it as a library.** `gauntlet-ml` is not on PyPI yet, so `pip install gauntlet-ml` fails.
 `pip install "gauntlet-ml @ git+https://github.com/mallochio/gauntlet"` works. uv's built-in git client
 refuses this repository, which uses SHA-256 commit IDs, so with uv clone first and run

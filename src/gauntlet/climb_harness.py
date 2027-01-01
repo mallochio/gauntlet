@@ -22,6 +22,7 @@ from gauntlet.verdict import ClimbStoppedError, SpecChangedError
 if TYPE_CHECKING:
     from gauntlet.climb import Climb
 
+_EXACT_HINT = ". For an exact search, omit final_seeds and use proof= and target_score= instead of data."
 _SHARED = (
     "climb {name!r}: training and scoring code share the harness file(s) {files}, so they cannot change mid-climb. "
     "Restore them, or start a climb with a new name"
@@ -70,7 +71,8 @@ def validate_climb(climb: Climb) -> None:
     checked_workers(climb.workers)
     for label, value, least in (("seeds", climb.seeds, 1), ("final_seeds", climb.final_seeds, 2)):
         if isinstance(value, bool) or not isinstance(value, int) or value < least:
-            raise ValueError(f"{label} must be a whole number of at least {least}, got {value!r}")
+            message = f"{label} must be a whole number of at least {least}, got {value!r}"
+            raise ValueError(message + _EXACT_HINT if label == "final_seeds" else message)
     if isinstance(climb.budget, bool) or not isinstance(climb.budget, int):
         raise ValueError(f"budget must be a whole number of scoring runs, got {climb.budget!r}")
     if isinstance(climb.margin, bool) or not 0 <= climb.margin < float("inf"):

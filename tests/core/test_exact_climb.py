@@ -19,6 +19,8 @@ def score(candidate, context):
 
 def test_one_try_needs_registration_but_no_unseen_data_or_start(tmp_path: Path) -> None:
     proof = construction(tmp_path)
+    with pytest.raises(ValueError, match="final_seeds.*proof=.*target_score="):
+        Climb(score=score, budget=1, final_seeds=1)
     climb = Climb(score=score, proof=proof, target_score=0, direction="lower", budget=1)
     assert climb.remaining == 1 and climb.reserve == 0
     with pytest.raises(ValueError, match="register"):
