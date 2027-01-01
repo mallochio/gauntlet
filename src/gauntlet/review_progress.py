@@ -87,15 +87,13 @@ def _variant_facts(item: VariantProgress) -> list[tuple[str, str]]:
     state = item.state
     if state is None:
         return [("Furthest rung", "not run")]
-    effects = ", ".join(f"{label} {value:+.4g}" for label, value in state.effects)
-    crashes = "; ".join(f"{rung} seed {seed}: {reason} (cost {cost:.6g})" for rung, seed, reason, cost in state.crashes)
     facts = [("Furthest rung", state.furthest)]
-    if effects:
-        facts.append(("Dev effect by rung", effects))
+    if state.effects:
+        facts.append(("Dev effect by rung", state.dev_effects()))
     if state.verdict:
         facts.append(("Verdict", state.verdict.upper()))
-    if crashes:
-        facts.append(("Dev crashes", crashes))
+    if state.crashes:
+        facts.append(("Dev crashes", state.dev_crashes()))
     return facts
 
 
@@ -155,7 +153,7 @@ def _findings_section(progress: BriefProgress) -> list[str]:
 def _study_run_section(state: StudyProgress) -> list[str]:
     """Render a plain study's run progress from its ledger."""
     progress = state.state
-    effects = ", ".join(f"{label} {value:+.4g}" for label, value in progress.effects) or "none yet"
+    effects = progress.dev_effects() or "none yet"
     verdict = progress.verdict.upper() if progress.verdict else "none yet"
     lines = [
         "<h3>Run progress</h3>",
@@ -163,10 +161,7 @@ def _study_run_section(state: StudyProgress) -> list[str]:
         f"<p><b>Dev effect by rung</b> {esc(effects)} <b>Verdict</b> {esc(verdict)}</p>",
     ]
     if progress.crashes:
-        crashes = "; ".join(
-            f"{rung} seed {seed}: {reason} (cost {cost:.6g})" for rung, seed, reason, cost in progress.crashes
-        )
-        lines.append(f"<p><b>Dev crashes</b> {esc(crashes)}</p>")
+        lines.append(f"<p><b>Dev crashes</b> {esc(progress.dev_crashes())}</p>")
     return lines
 
 

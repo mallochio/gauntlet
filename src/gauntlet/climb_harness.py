@@ -114,12 +114,6 @@ def _hashes(climb: Climb, files: dict[str, tuple[Path, str | None]], *, strict: 
     return current
 
 
-def current_harness(climb: Climb) -> dict[str, str | None]:
-    """Return the current hash of each imported, listed, or open harness file, by label."""
-    files, _, _ = layout(climb)
-    return _hashes(climb, files)
-
-
 def climb_settings(climb: Climb, *, strict: bool = True) -> dict[str, Any]:
     """Return a hash of each setting the first attempt freezes, and the frozen harness layout."""
     settings: dict[str, Any] = {

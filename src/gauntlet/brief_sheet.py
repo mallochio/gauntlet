@@ -1,8 +1,4 @@
-"""The brief sheet: the lead's plan, where researchers may innovate, and every variant so far, on one page.
-
-It is the whole state a researcher needs, so a fresh agent with an empty context can pick up a campaign
-from the sheet alone.
-"""
+"""The brief sheet: the lead's plan, where researchers may innovate, and every variant so far."""
 
 from __future__ import annotations
 
@@ -10,9 +6,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from gauntlet.item_use import notes as campaign_notes
-from gauntlet.ledger import Ledger
-from gauntlet.progress import run_progress
-from gauntlet.sheet import render_sheet
+from gauntlet.progress import variant_progress
+from gauntlet.sheet import render_sheet, table_row
 
 if TYPE_CHECKING:
     from gauntlet.brief import Brief
@@ -50,30 +45,6 @@ def _state(brief: Brief) -> tuple[list[dict[str, Any]], list[dict[str, Any]], li
             [entry["payload"] for entry in record.events("promoted")],
             campaign_notes(record),
         )
-
-
-def _dev_effects(progress: Any) -> str:
-    """Return the measured effect at every development rung the variant reached, in ladder order."""
-    return ", ".join(f"{label} {value:+.4g}" for label, value in progress.effects)
-
-
-def _dev_crashes(progress: Any) -> str:
-    """Return each development crash's rung, seed, error, and charged cost, oldest first."""
-    return "; ".join(f"{rung} seed {seed}: {reason} (cost {cost:.6g})" for rung, seed, reason, cost in progress.crashes)
-
-
-def _cell(text: str) -> str:
-    """Return text that stays inside one Markdown table cell."""
-    return " ".join(text.replace("|", "\\|").split())
-
-
-def _progress(brief: Brief, run: str) -> tuple[str, str, str, str]:
-    """Return a variant's furthest rung, dev effects, verdict, and development crashes."""
-    path = Path(brief.campaign) / run / "ledger.jsonl"
-    if not path.is_file():
-        return "not run", "", "", ""
-    progress = run_progress(brief.study, Ledger.open(path))
-    return progress.furthest, _dev_effects(progress), progress.verdict, _dev_crashes(progress)
 
 
 def _header(brief: Brief) -> list[str]:
@@ -125,10 +96,13 @@ def _variants(brief: Brief) -> list[str]:
             "| Variant | Reason | Kill if | Furthest rung | Dev effect by rung | Verdict | Dev crashes |",
             "| --- | --- | --- | --- | --- | --- | --- |",
         ]
-        for variant in variants:
-            furthest, effects, verdict, crashes = _progress(brief, variant["run"])
-            cells = [variant["name"], variant["reason"], variant["kill_if"], furthest, effects, verdict, crashes]
-            lines.append("| " + " | ".join(map(_cell, cells)) + " |")
+        for payload in variants:
+            variant = variant_progress(brief, payload)
+            state = variant.state
+            facts = ("not run", "", "", "")
+            if state:
+                facts = (state.furthest, state.dev_effects(), state.verdict, state.dev_crashes())
+            lines.append(table_row(variant.name, variant.reason, variant.kill_if, *facts))
         lines += [
             "",
             "Before promoting, check that a variant's lead holds from rung to rung: a cheap rung can rank "

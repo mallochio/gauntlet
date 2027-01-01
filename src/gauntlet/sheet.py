@@ -22,6 +22,12 @@ RULES = (
 )
 
 
+def table_row(*cells: str) -> str:
+    """Keep each value in a single Markdown table cell."""
+    values = (" ".join(text.replace("|", "\\|").split()) for text in cells)
+    return "| " + " | ".join(values) + " |"
+
+
 def _number(value: float) -> str:
     """Render a number without a trailing ``.0``."""
     return f"{value:g}"

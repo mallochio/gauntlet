@@ -553,6 +553,14 @@ campaign directory. `campaign.verify()` checks its SHA-256, including superseded
 original directories of continued campaigns. Missing or changed bytes fail verification. This checks
 the bytes, not the claim. Free-text references remain unchecked.
 
+`campaign.handoff(*plans)` returns Markdown without creating or repairing files. Supply the original
+studies, climbs and at most one brief. Proof targets and current findings come from the record itself.
+The handoff and `campaign.verify()` check each local run the campaign recorded against its registration,
+held-out openings, confirmation runs and verdicts. A missing or replaced ledger yields recovery advice
+in the handoff and a `LedgerIntegrityError` from `verify()`. Check for active writers before restoring.
+These checks cannot detect a consistent rollback of every file, an unrecorded development tail or a
+registration that never joined the campaign. Keep a separate backup. A handoff is not an approval.
+
 For a fixed set of cases, call `campaign.plan_cases(["base", "step"])` before recording attempts.
 After `campaign.record_spend("job-1", dollars=0, seconds=15, source="timer")` in the default log, call
 `campaign.record_case("base", job_id="job-1", outcome="timed_out", evidence_file="job-1.log")`.

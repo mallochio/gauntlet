@@ -35,6 +35,7 @@ def test_one_try_needs_registration_but_no_unseen_data_or_start(tmp_path: Path) 
         climb.finish()
     with pytest.raises(SpecChangedError, match="target_score"):
         replace(climb, target_score=1).review()
+    assert "Restore the original plan" in Campaign(tmp_path).handoff(replace(climb, budget=5))
     for page in (climb.review(), climb.sheet()):
         assert "missed the exact goal" in page and "Stop, extend" in page
         assert "unseen" not in page.lower() and "held-out" not in page.lower()
@@ -71,6 +72,7 @@ def test_extensions_keep_the_best_and_require_fresh_approval(tmp_path, monkeypat
     with pytest.raises(ClimbStoppedError):
         climb.approve_extension(**request)
     assert climb.budget == 3 and replace(climb).remaining == 1
+    assert "2 of 5 scoring runs" in Campaign(tmp_path).handoff(climb)
     assert not climb.attempt(Arm("worse", {"missing": 4}), reason="more variety").kept
     with pytest.raises(ClimbStoppedError):
         climb.attempt(Arm("extra", {}), reason="overrun")

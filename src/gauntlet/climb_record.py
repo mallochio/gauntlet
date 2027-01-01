@@ -17,6 +17,7 @@ from gauntlet.native_files import candidate_sources
 from gauntlet.review_html import plain_candidate
 from gauntlet.run_result import REASON_TEXT_LIMIT, normalized, result_problem, shown, storable_info
 from gauntlet.search_review import exact_summary, proof_lines
+from gauntlet.sheet import table_row
 from gauntlet.spec import Arm, Claim, RunContext, Split, as_evaluation_result
 from gauntlet.synthetic import Rung
 from gauntlet.verdict import ClimbStoppedError
@@ -223,11 +224,6 @@ def record_final_run(climb: Any, side: str, arm: Arm, seed: int, ran: Any) -> No
         raise ClimbStoppedError(f"a held-out run crashed: {run['problem']}. Fix the cause and call finish() again")
 
 
-def _cell(text: str) -> str:
-    """Return text that stays inside one Markdown table cell."""
-    return " ".join(text.replace("|", "\\|").split())
-
-
 def _try_rows(record: ClimbRecord) -> list[str]:
     """Return one table row per try, in the order they began, with those that never ended."""
     ends = {end["started"]: end for end in record.ended}
@@ -241,8 +237,7 @@ def _try_rows(record: ClimbRecord) -> list[str]:
         else:
             score, outcome = f"{end['score']:.6g}", "**kept**" if end["kept"] else "not kept"
         seconds = f"{end['seconds']:.3g}" if end and end.get("seconds") is not None else ""
-        cells = (start["name"], start["change"], start["reason"], score, outcome, seconds)
-        rows.append("| " + " | ".join(map(_cell, cells)) + " |")
+        rows.append(table_row(start["name"], start["change"], start["reason"], score, outcome, seconds))
     return rows
 
 

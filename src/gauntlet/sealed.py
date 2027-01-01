@@ -31,7 +31,7 @@ def open_confirm_split(study: Study, results_dir: str | Path) -> StudyResult | N
         finished = ledger.has("verdict")
         campaign = Campaign.around(path)
         if campaign is not None and not finished:
-            campaign.verify()
+            campaign._verify_record()
         if not finished or ledger.has("registration"):
             registration = _ensure_registration(study, ledger)
             if registration is not None:

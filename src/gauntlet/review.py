@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING, Any
 
 from gauntlet.checkin import CheckIn
 from gauntlet.checkin_state import spend_records
-from gauntlet.progress import BriefProgress, StudyProgress, brief_progress, study_progress
+from gauntlet.ledger import LedgerIntegrityError
+from gauntlet.progress import BriefProgress, StudyProgress, review_state
 from gauntlet.review_diff import diff_rows, diff_section
 from gauntlet.review_html import STYLE, esc, inline, is_brief, is_climb, study_of, unseen_line
 from gauntlet.review_progress import climb_what_done, what_done
@@ -163,13 +164,14 @@ def _next_steps(
     return ["<h2>Next steps</h2>", *(f"<p>{inline(step)}</p>" for step in steps)]
 
 
-def _page_head(study: Any) -> list[str]:
-    """Return the HTML head and opening body tags."""
-    return [
+def _page(study: Any, lines: list[str]) -> str:
+    """Wrap a review or recovery message in the same standalone document."""
+    head = [
         '<!doctype html><html lang="en"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f"<title>{esc(study.name)} — review</title><style>{STYLE}</style></head><body><main>",
     ]
+    return "\n".join([*head, *lines, "</main></body></html>"]) + "\n"
 
 
 def _task_section(plan: Any, study: Any, previous: Any | None) -> list[str]:
@@ -245,7 +247,6 @@ def render_climb_review(
     else:
         summary = [_climb_bottom_line(climb, record), *_climb_next_steps(climb, record), *climb_task(climb)]
     lines = [
-        *_page_head(climb),
         *climb_header(climb),
         *warning_lines,
         *summary,
@@ -256,7 +257,7 @@ def render_climb_review(
         *climb_boundaries(climb, record, spend),
         *climb_details(climb),
     ]
-    return "\n".join([*lines, "</main></body></html>"]) + "\n"
+    return _page(climb, lines)
 
 
 def render_review(
@@ -273,11 +274,11 @@ def render_review(
     if is_climb(plan):
         return plan.review(checkin=checkin, path=path)
     study = study_of(plan)
-    progress = brief_progress(plan) if is_brief(plan) else None
-    state = study_progress(plan, campaign=campaign, run_dir=run_dir) if not is_brief(plan) else None
-    spend = spend_records(plan, campaign=campaign, run_dir=run_dir, path=path)
+    try:
+        progress, state = review_state(plan, campaign, run_dir)
+    except LedgerIntegrityError as exc:
+        return _page(study, [f'<h1>Incomplete campaign</h1><p class="status fail">{esc(exc)}</p>'])
     lines = [
-        *_page_head(study),
         *_header(plan, study, progress),
         _bottom_line(plan, progress, state, check_result),
         *_task_section(plan, study, previous),
@@ -285,7 +286,7 @@ def render_review(
         *understand(study, check_result),
         *checkin_section(plan, checkin, campaign, run_dir),
         *_next_steps(plan, progress, state, check_result),
-        *boundaries(plan, study, progress, state, spend),
+        *boundaries(plan, study, progress, state, spend_records(plan, campaign=campaign, run_dir=run_dir, path=path)),
         *details_section(plan, study),
     ]
-    return "\n".join([*lines, "</main></body></html>"]) + "\n"
+    return _page(study, lines)

@@ -5,6 +5,10 @@ description: "Guides work with Gauntlet in any research field: checking exact wi
 
 # Gauntlet
 
+For a new research question, use `starting-research` if available to choose a starting point before writing the plan. Keep held-out items out of that search.
+
+When resuming after compaction, read `Campaign(root).handoff(plan)` with the original `Study`, `Brief` or `Climb`. Pass multiple plans together, or omit them for proof and finding records. Restore missing evidence before resuming. Keep the registered question, limits and approvals; choose your own approach within them. On older pins without `handoff`, compare the campaign record with each run ledger and the pinned plan.
+
 Before seeing results, write down what would settle the question. Ask the person only what the project cannot tell you. Pick one starter and read its guide in this skill:
 
 - `proof` checks a specific witness or Lean proof. Read `proof.md`.

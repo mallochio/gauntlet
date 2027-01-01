@@ -12,15 +12,17 @@ import hashlib
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-from gauntlet.campaign import Campaign
 from gauntlet.fingerprint import canonical_json, stable_value
 from gauntlet.gate_ledger import charged_for_rung
 from gauntlet.gates import Verdict
 from gauntlet.ledger import Ledger
 from gauntlet.record_index import index
 from gauntlet.verdict import BriefHoldError, StudyResult, _record_verdict
+
+if TYPE_CHECKING:
+    from gauntlet.campaign import Campaign
 
 _MEANS = ("name", "treatment", "variant")
 _SUMMARIES: dict[str, tuple[bytes, _Summary]] = {}
