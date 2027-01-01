@@ -15,7 +15,14 @@ from pathlib import Path
 from typing import Any
 
 from gauntlet.cases import case_lines, case_status, plan_cases, record_case
-from gauntlet.checkin_state import _non_negative, continuation_chain, record_spend, relative_link, same_continuation
+from gauntlet.checkin_state import (
+    _non_negative,
+    campaign_around,
+    continuation_chain,
+    record_spend,
+    relative_link,
+    same_continuation,
+)
 from gauntlet.evidence import attachment, verify_attachments
 from gauntlet.gates import Verdict
 from gauntlet.item_use import (
@@ -41,12 +48,6 @@ if sys.platform != "win32":
     import fcntl
 
 CAMPAIGN_FILE = "campaign.jsonl"
-
-
-def _lock(handle: Any) -> None:
-    """Hold an exclusive lock on an open file until it closes, where the platform offers one."""
-    if sys.platform != "win32":
-        fcntl.flock(handle, fcntl.LOCK_EX)
 
 
 def _verified(path: Path, *, tail: bool = False) -> Ledger:
@@ -88,11 +89,8 @@ class Campaign:
     @classmethod
     def around(cls, run_dir: Path) -> Campaign | None:
         """Return the campaign whose directory holds ``run_dir``, if any."""
-        resolved = run_dir.resolve()
-        for parent in (resolved, *resolved.parents):
-            if (parent / CAMPAIGN_FILE).is_file():
-                return cls(parent)
-        return None
+        root = campaign_around(run_dir)
+        return cls(root) if root is not None else None
 
     @classmethod
     def locate(
@@ -122,7 +120,8 @@ class Campaign:
             return
         self.root.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as handle:
-            _lock(handle)
+            if sys.platform != "win32":
+                fcntl.flock(handle, fcntl.LOCK_EX)
             self._open = _verified(self.path, tail=tail)
             try:
                 _verify_continuations(self.root, self._open)

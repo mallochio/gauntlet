@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from gauntlet.checkin_state import campaign_around, open_complete
+from gauntlet.checkin_state import campaign_of, open_complete
 from gauntlet.item_use import current_findings
 from gauntlet.ledger import Ledger
 from gauntlet.record_index import index
@@ -33,6 +33,14 @@ class RunProgress:
     crashed: int
     opened: int
     gated: frozenset[str]
+
+    def dev_effects(self) -> str:
+        """Show each development effect in ladder order."""
+        return ", ".join(f"{label} {value:+.4g}" for label, value in self.effects)
+
+    def dev_crashes(self) -> str:
+        """Show each development crash and its charge, oldest first."""
+        return "; ".join(f"{rung} seed {seed}: {reason} (cost {cost:.6g})" for rung, seed, reason, cost in self.crashes)
 
 
 @dataclass(frozen=True)
@@ -182,18 +190,6 @@ def brief_progress(brief: Brief) -> BriefProgress:
     )
 
 
-def _study_campaign(study: Any, campaign: str | Path | None, run_dir: str | Path | None) -> Path | None:
-    """Return the campaign directory that holds a study's run, if any."""
-    if campaign is not None:
-        return Path(campaign)
-    variant = getattr(study, "variant", None)
-    if variant is not None and variant.campaign is not None:
-        return Path(variant.campaign)
-    if run_dir is not None:
-        return campaign_around(Path(run_dir))
-    return None
-
-
 def study_progress(
     study: Any, campaign: str | Path | None = None, run_dir: str | Path | None = None
 ) -> StudyProgress | None:
@@ -202,7 +198,7 @@ def study_progress(
         path = Path(run_dir) / "ledger.jsonl"
         if path.is_file():
             return StudyProgress(str(run_dir), run_progress(study, Ledger.open(path)))
-    root = _study_campaign(study, campaign, run_dir)
+    root = campaign_of(study, campaign, run_dir)
     if root is None or not (root / "campaign.jsonl").is_file():
         return None
     record = open_complete(root / "campaign.jsonl")
