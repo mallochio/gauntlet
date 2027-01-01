@@ -153,8 +153,10 @@ class Claim:
 
     def __post_init__(self) -> None:
         """Reject claim fields outside their statistical ranges."""
-        if self.covers not in {"seeds", "seeds_and_items"}:
-            raise ValueError(f"covers must be 'seeds' or 'seeds_and_items', got {self.covers!r}")
+        if self.covers not in {"seeds", "seeds_and_items", "items"}:
+            raise ValueError(f"covers must be 'seeds', 'seeds_and_items' or 'items', got {self.covers!r}")
+        if self.covers == "items" and self.expected_item_sd is None:
+            raise ValueError("set expected_item_sd to the expected SD of paired differences across independent units")
         if self.expected_item_sd is not None and self.expected_item_sd <= 0:
             raise ValueError(f"expected_item_sd must be positive when set, got {self.expected_item_sd}")
         if not self.metric:

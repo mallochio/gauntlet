@@ -17,6 +17,7 @@ from gauntlet.checks import _previous_run, crash_verdict, recoverable_crash
 from gauntlet.ledger import Ledger
 from gauntlet.run_result import normalized, result_problem, shown, storable_info
 from gauntlet.spec import Arm, RunContext, RunExcludedError, Study, as_evaluation_result
+from gauntlet.study_units import score_problem
 from gauntlet.synthetic import Rung
 from gauntlet.verdict import StudyResult
 
@@ -59,6 +60,8 @@ def _built_record(
         step = "its result could not be checked or recorded:"
         result = normalized(as_evaluation_result(returned))
         problem = result_problem(study.claim, result, context.rung.label, runs)
+        if problem is None and context.rung.single_pass:
+            problem = score_problem(study.claim, result, context.split)
         if problem is None:
             metrics = {metric: float(value) for metric, value in result.metrics.items()}
             counted = _payload(key, context, "counted", metrics=metrics, info=storable_info(result.info))

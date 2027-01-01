@@ -84,8 +84,8 @@ def _append_gate(
         "guard_violations": list(guard_violations),
         "cost": max(0.0, total_cost - charged_for_rung(ledger, rung)),
         "cost_total": total_cost,
-        "seeds_run": run_seeds,
-        "required_seeds": required_seeds,
+        "passes_per_arm" if rung.single_pass else "seeds_run": run_seeds,
+        "required_units" if rung.single_pass else "required_seeds": required_seeds,
     }
     if estimate is not None:
         payload.update(estimate.payload())

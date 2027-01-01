@@ -13,6 +13,7 @@ from gauntlet.pilot import metric_lines, pilot_run
 from gauntlet.preflight_run import preflight_lines
 from gauntlet.seed_reuse import seed_reuse_lines
 from gauntlet.stats import fits, seeds_for_power
+from gauntlet.study_units import design_sd, required_units, unit_ids
 from gauntlet.t_test import one_sided_null_rate
 from gauntlet.validation import near_duplicate_warning
 
@@ -53,6 +54,10 @@ def _rung_lines(study: Study) -> list[str]:
         per_rung = 2 * rung.cap
         evaluations += per_rung
         cost += rung.full_cost
+        if rung.single_pass:
+            count = len(unit_ids(study.splits.for_role(rung.role)))
+            lines.append(f"    {rung.label:<16} {count} independent units, one pass per arm, cost {rung.full_cost:g}")
+            continue
         span = study.ladder.seed_values(rung.cap, rung)
         seeds_text = f"{rung.seeds} seeds" if rung.cap == rung.seeds else f"{rung.seeds}->{rung.cap} seeds"
         lines.append(
@@ -135,6 +140,11 @@ def _confirm_test_line(study: Study, plan: PowerPlan) -> str:
 
 def _power_lines(study: Study) -> list[str]:
     """Return the simulated whole-ladder power and the confirm test's null rate."""
+    if study.claim.covers == "items":
+        return [
+            f"  power        confirm needs {required_units(study.claim)} independent held-out units "
+            f"at paired SD {design_sd(study.claim):g} before margin (normal approximation, target {study.claim.target_power:.0%})"
+        ]
     plan = _power_plan(study)
     seeds = study.ladder.rungs[0].seeds
     declared = ladder_power(plan, trials=600, rng_seed=0)
@@ -156,13 +166,14 @@ def _power_lines(study: Study) -> list[str]:
         ),
     ]
     lines[2:2] = assumption_line(study, plan)
-    lines.extend(_power_advice(study, plan, needed))
-    lines.append(_confirm_test_line(study, plan))
+    lines.extend([*_power_advice(study, plan, needed), _confirm_test_line(study, plan)])
     return lines if plan.item_sd is None else [*lines, CHECK_NOTE]
 
 
 def _skew_lines(study: Study) -> list[str]:
     """Return what the run does when a few seeds differ sharply from the rest."""
+    if study.claim.covers == "items":
+        return [f"  skew check   {study.claim.skew_check}, over paired unit differences"]
     if study.claim.skew_check == "block":
         return [
             "  skew check   block: CONFIRMED or REFUTED is withheld when a few seeds differ sharply from the rest",
@@ -202,9 +213,10 @@ def check_study(study: Study, *, pilot: bool = True, workers: int = 1) -> StudyC
     )
     lines.extend(_purpose_lines(study))
     lines.extend(_rung_lines(study))
-    lines.extend(seed_reuse_lines(study.ladder))
-    lines.append("  effect       constant; every rung tests the same smallest_effect")
-    lines.extend(_extension_lines(study))
+    if study.claim.covers != "items":
+        lines.extend(seed_reuse_lines(study.ladder))
+        lines.append("  effect       constant; every rung tests the same smallest_effect")
+        lines.extend(_extension_lines(study))
     lines.extend(_power_lines(study))
     lines.extend(_skew_lines(study))
     lines.extend(_split_lines(study))

@@ -88,7 +88,7 @@ opened, developed on, or explored. An approved brief's campaign takes only its v
 | Your project | How to use Gauntlet |
 | --- | --- |
 | Training models, where runs vary with the seed | A `Study` with seeds and a ladder of rising compute, as in the quickstart and the template. |
-| A fixed method on fixed data, such as a rule, a count or a lookup applied to inscriptions, sherds or survey records | A `Study` whose evaluator returns one score per independent unit (an inscription, a site, an object) in `info["item_scores"]`, with `Claim(covers="seeds_and_items")`, two seeds and a screen and confirm rung, as in [`spelling.py`](examples/spelling.py). The seeds give identical scores, so the interval is the paired t interval across units. |
+| A fixed method on fixed data, such as a rule, a count or a lookup applied to inscriptions, sherds or survey records | A `Study` with `Claim(covers="items", expected_item_sd=...)`. Each method scores each split once. Return one score per independent unit in `info["item_scores"]` for a paired t interval across units, as in [`spelling.py`](examples/spelling.py). |
 | An exact claim: a construction, a counterexample or a theorem | A `Proof` with an exhaustive witness checker or Lean. A failed attempt leaves the claim open. |
 | A project with both | Register both before either runs, and report each answer separately. |
 

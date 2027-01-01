@@ -2,8 +2,8 @@
 
 The question has the shape of many corpus studies in epigraphy, linguistics or archaeology. Editions spell
 the same word in several ways, so does folding known variants let a fixed word list match more of each
-inscription? The method is deterministic, so the two seeds Gauntlet requires give identical results, and
-the claim counts the choice of inscriptions instead (`covers="seeds_and_items"`). The corpus is synthetic
+inscription? Each rule runs once per split, and the paired comparison counts the choice of inscriptions
+(`covers="items"`). The corpus is synthetic
 and fixed by its seed, which keeps the example offline; a real study reads a frozen file listed in `harness=`.
 """
 
@@ -19,10 +19,7 @@ from gauntlet import (
     Split,
     Splits,
     Study,
-    confirm,
-    ladder,
     run_study,
-    screen,
 )
 
 LEXICON = ("avil", "clan", "lupu", "mi", "mulu", "puia", "sec", "suthi", "thana", "tular", "turce", "zilath")
@@ -67,7 +64,6 @@ def evaluate(folding: bool, context: RunContext) -> EvaluationResult:
 def build_study() -> Study:
     """Screen on 120 inscriptions, then confirm once on 120 others nobody has scored.
 
-    The rule ignores the seed, so `expected_seed_sd` is tiny and the inscriptions set the interval.
     `expected_item_sd` comes from the development inscriptions, whose gains vary by 0.14.
     """
     texts = corpus()
@@ -83,11 +79,9 @@ def build_study() -> Study:
         claim=Claim(
             metric="matched",
             smallest_effect=0.05,
-            expected_seed_sd=0.001,
-            covers="seeds_and_items",
+            covers="items",
             expected_item_sd=0.15,
         ),
-        ladder=ladder(screen(1), confirm(1), seeds=2, items=120),
         checks=(),
     )
 

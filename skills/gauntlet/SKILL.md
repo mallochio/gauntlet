@@ -10,11 +10,11 @@ Before seeing results, write down what would settle the question. Ask the person
 - `proof` checks a specific witness or Lean proof. Read `proof.md`.
 - `search` scores tries toward an exact result. Read `proof.md` and `climb.md`. A score never settles a proof. Only matching bytes link a submission to a saved output.
 - `climb` improves a metric on data within a budget. Read `climb.md`.
-- `study` tests whether one method beats another on fresh cases. Read `study.md`.
+- `study` tests whether one method beats another on fresh cases. For deterministic methods, use `covers="items"` to score each split once per method. Read `study.md`.
 - `brief` lets researchers try competing ideas under one approved plan. Read `brief.md`.
 - For exploration, findings, costs, case tracking or check-ins, read `records.md`. For statistical rules, approvals and reruns, read `reference.md`.
 
-For both exact and statistical claims, register both before either runs, then report the answers separately. See `examples/arrays.py` in the pinned clone.
+For an exhaustive claim, bind the cases and a separate coverage checker before starting. See `records.md`. For both exact and statistical claims, register both before either runs, then report the answers separately. See `examples/arrays.py` in the pinned clone.
 
 ## Set up the research project
 
@@ -28,4 +28,6 @@ sh SKILL_DIR/scripts/setup.sh proof
 
 This uses native Git, installs in `.venv` with uv or pip, prints and saves the full skill revision in `GAUNTLET_REV`, and copies editable files without running them. Keep the pin with the project and leave `.vendor/` and `.venv/` untracked. Omit the starter to reinstall only. For an existing pin stored elsewhere or a source skill without a generated header, set `GAUNTLET_REV` to the verified full commit first. Run with `.venv/bin/python` or `uv run --no-sync`.
 
-**The person decides when to open held-out data.** Keep it out of exploration. Gauntlet withholds it from evaluator inputs but does not sandbox code. Enforce actual spending externally.
+**The person decides when to open held-out data and whether to extend an exact search.** Keep held-out data out of exploration. Gauntlet withholds it from evaluator inputs but does not sandbox code. Enforce actual spending externally.
+
+To keep editing project files during a run, freeze the runner and inputs before registration with `python -m gauntlet.snapshot create frozen search.py check.py verifier.py` (adapt the file list). Use `python -m gauntlet.snapshot run frozen` followed by the script's arguments for every call. Keep outputs in `frozen/project/runs/`, referenced as `runs/` from the script. Pin the environment separately.

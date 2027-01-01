@@ -173,11 +173,11 @@ print(study.check(pilot=False))
 | `why` | `str` | `""` | Why the study exists, in your words. Printed by `study.check()` and in the summary, and hashed when set. |
 | `population` | `str` | `""` | What the result speaks for, such as "a tiny character model learning addition". Printed and hashed like `why`. |
 
-A deterministic method on fixed data, such as a rule applied to a corpus, needs no seeds or compute
-ladder. Return one score per independent unit in `info["item_scores"]`, set
-`Claim(covers="seeds_and_items")`, and use `ladder(screen(1), confirm(1), seeds=2, items=n)`. The two
-seeds give the same scores, so the deciding interval is the paired t interval across held-out units.
-[`examples/spelling.py`](../examples/spelling.py) is one.
+For two deterministic methods on fixed data, set `Claim(covers="items", expected_item_sd=...)`
+and omit the ladder. Each arm scores the full development split once. If the screen and power
+checks pass, each arm scores the full held-out split once. See
+[`examples/spelling.py`](../examples/spelling.py) and [What the intervals cover](#what-the-intervals-cover).
+Use a seeded study if training or sampling can change the result.
 
 Construction rejects malformed plans: a budget that cannot reach the confirm rung, overlapping
 development and held-out splits, malformed
@@ -243,8 +243,8 @@ The claim holds the statistical design. Every field has a default, but a useful 
 | `test` | `str` | `"paired_t"` | The confirm test. Only `"paired_t"` is supported. |
 | `bootstrap_resamples` | `int` | `200` | Part of the frozen spec and unused: the runner and the simulations use the paired t-test. Must be at least 2. |
 | `skew_check` | `"block"` or `"warn"` | `"block"` | What to do when a few seeds differ sharply from the rest. `"block"` withholds `CONFIRMED` when a few seeds did much worse, and `REFUTED` when a few did much better; the verdict is then `INCONCLUSIVE`. `"warn"` keeps the t-test verdict and prints the warning in the summary. See [Skewed differences](#skewed-differences). |
-| `covers` | `"seeds"` or `"seeds_and_items"` | `"seeds"` | What the interval behind the verdict must count. `"seeds"` uses the paired t interval across seeds on the items that were run. `"seeds_and_items"` also counts the choice of evaluation items, so the claim is about a fresh sample of items like these; the evaluator must then return `info["item_scores"]`. See [What the intervals cover](#what-the-intervals-cover). |
-| `expected_item_sd` | `float` or `None` | `None` | Only for `covers="seeds_and_items"`: your guess at the standard deviation, across items, of one item's improvement. `study.check()` plans with it. Left unset, the check assumes `0.5`, which is what a 0-or-1 score gives when the treatment changes the answer on about a quarter of the items. Must be positive when set. |
+| `covers` | `"seeds"`, `"seeds_and_items"` or `"items"` | `"seeds"` | `"seeds"` counts variation across seeds on the items that were run. `"seeds_and_items"` also counts the choice of evaluation items. `"items"` counts only the choice of independent units for deterministic methods. Both item modes require `info["item_scores"]`. See [What the intervals cover](#what-the-intervals-cover). |
+| `expected_item_sd` | `float` or `None` | `None` | Expected standard deviation of the paired improvements across independent units. Required for `covers="items"`. For `covers="seeds_and_items"`, `study.check()` assumes `0.5` if unset, as for a 0-or-1 score where the treatment changes about a quarter of the answers. Must be positive when set. |
 
 `expected_seed_sd` is the SD of the **paired difference** between the two arms at one seed, not the
 SD of either arm's score. If you have a pilot with three seeds, compute the three differences, take
@@ -369,7 +369,7 @@ An evaluator may return a plain metrics mapping or an `EvaluationResult`.
 | `metrics` | `dict[str, float]` | required | The claim metric and every guard metric must be present. Cannot be empty. |
 | `info` | `dict[str, Any]` | `{}` | Free-form run detail, such as loss curves, wall time, or a candidate recipe. It is stored in the ledger. |
 
-`info` is your own log, so nothing in it stops a run. Non-finite floats, at any depth, are stored as the strings `"nan"`, `"inf"`, or `"-inf"`. Any other value the ledger cannot write is stored as its `repr`. One value stored this way adds at most 100,000 characters: a `repr` that is longer, or that raises, is stored as a placeholder such as `"<Model: repr() is over 100,000 characters>"`. An integer with more than 4,300 digits and a container nested more than 100 deep are stored the same way. Strings, numbers, and lists the ledger can write are stored whole. An item score under `Claim(covers="seeds_and_items")` is different: the interval reads it, so a non-finite item score is a crashed run.
+`info` is your own log except for scores required by the claim. Non-finite floats, at any depth, are stored as the strings `"nan"`, `"inf"`, or `"-inf"`. Any other value the ledger cannot write is stored as its `repr`. One value stored this way adds at most 100,000 characters: a `repr` that is longer, or that raises, is stored as a placeholder such as `"<Model: repr() is over 100,000 characters>"`. An integer with more than 4,300 digits and a container nested more than 100 deep are stored the same way. Strings, numbers, and lists the ledger can write are stored whole. With `covers="items"` or `covers="seeds_and_items"`, a non-finite item score crashes the run.
 
 A returned mapping is converted to `EvaluationResult` with empty `info`. Everything that reads what
 the evaluator returned, from the call to the exact line the ledger writes, runs inside one boundary.
@@ -561,6 +561,24 @@ Use a fresh job ID for each retry. `campaign.sheet()` counts the last outcome pe
 linked attempts and costs. A timeout leaves the case open. No case label substitutes for a check.
 The ordered plan is frozen within this campaign. A continuation can choose a new plan.
 
+To check an exhaustive claim, register a distinct `Proof` for each case and a separate witness
+checker for the scope in the same campaign. The scope checker must independently derive the full
+list of cases and targets from its registered claim. For example:
+
+```python
+manifest = campaign.plan_cases(
+    ["base", "step"], proofs={"base": base.name, "step": step.name}, coverage=scope.name
+)
+scope.check(manifest)
+```
+
+Pass the returned JSON array of `case` and `target` pairs unchanged. Attach the submission to each
+case with `record_case` and check its exact bytes as UTF-8 text with that case's proof. Only checks
+after the plan count. `campaign.cases_complete` requires acceptance of both the manifest and every
+latest case's unchanged evidence. A timeout, failed attempt or mismatched control leaves the claim
+open. `campaign.sheet()` lists outstanding cases separately from coverage. A work-only plan never
+establishes coverage. Gauntlet cannot tell whether your scope checker models the right claim.
+
 ### Register without running
 
 `register_study(study, run_dir)` writes the registration and returns the spec hash without running a
@@ -711,7 +729,15 @@ print(climb.sheet())
 The climb shares the proof's campaign. The scorer receives the registered target as the sole item in
 `context.split.items`. There is no automatic starting run, final reserve or `finish()` step. Supply a
 real `start` if useful. Reaching or passing the target prompts a check. Only a successful submission
-settles the claim. At the limit, decide whether to stop, change method or extend with a new named climb.
+settles the claim. At the limit, stop, change method or ask the research lead to approve another round.
+
+Call `climb.approve_extension(runs=4, by="Research lead", reason="Try larger arrays")` with the
+actual approver and reason. The person types the displayed hash in a terminal. This records a
+decision without authenticating identity or enforcing external spending. If the campaign changes
+while the person decides, review it again. Each extension must fund whole tries. It requires an
+exact search with no affordable or unfinished tries, accepted submission or mismatched control.
+The original budget, checker and best result stay in place. The sheet and review show each addition
+and cumulative use. A changed scoring rule needs a new climb.
 
 Both kinds of climb save `trial.results` in seed order, with each run's `seed`, `score`, `problem`,
 `metrics` and `info` when available. Return `conclusion`, `result` (such as the output path) or `cost`
@@ -799,6 +825,23 @@ top-level candidate value. It follows existing files relative to each source und
 List other inputs explicitly, including headers found through compiler flags, generated files, build
 scripts and data. Even a formatting edit changes frozen bytes. Restore them or use a new climb name.
 
+**Run a frozen copy.** To keep editing the working tree, create a snapshot before the first try.
+Name the top-level Python entry point and every local dependency explicitly, using project-relative
+paths. For example, from the search starter directory:
+
+```sh
+python -m gauntlet.snapshot create frozen search.py check.py verifier.py
+mkdir -p frozen/project/runs
+cp candidate.txt frozen/project/runs/input.txt
+python -m gauntlet.snapshot run frozen first runs/input.txt 'Try the positive root'
+```
+
+Repeat `run` for later tries. Each launch checks the copied files and starts a fresh Python process
+in `frozen/project`. Keep candidates and outputs under `runs/`, which is excluded from the snapshot.
+Missing, added or modified files elsewhere in the copy block launch. The snapshot rejects links and
+Python bytecode. It does not freeze installed packages, external files or the environment, and it
+does not sandbox the runner. Pin those dependencies separately.
+
 **Candidates.** Use plain JSON values or functions. `finish` rebuilds a JSON winner from the record; for any
 other candidate, call `attempt` with it first in that process. To try a different training script, put the
 new version in a new file, name that file and its SHA-256 in the candidate, and have `score` check that
@@ -860,13 +903,25 @@ it does not run the evaluator.
 
 ### What the intervals cover
 
-Every summary says what its intervals cover:
+With `covers="items"`, both splits must be local and use the same `cluster_key`. For related rows,
+return one aggregated score per distinct group ID in `info["item_scores"]`. For independent rows
+without a key, use zero-based positions within the split. Both arms must supply exactly those IDs
+and the claim metric must equal the unweighted mean of the scores. A document with ten rows then
+counts as much as a document with one. The paired t interval uses the differences across independent
+units and assumes the units represent the population of interest. It cannot measure seed variation.
+
+Plan for at least two development units. Gauntlet checks the held-out count against a normal
+approximation using `expected_item_sd` and the safety margin, then checks again before opening
+held-out data if the development spread is larger. The skew check uses the actual number of pairs
+on each split. Guard limits and the single held-out opening still apply.
+
+For a seeded study, the default summary says:
 
 ```text
 What the intervals cover: seed-to-seed variation on the evaluation items that were run. They do not cover how the result would change with a different sample of items.
 ```
 
-Each rung's interval treats one seed as one number. If every seed scores the same 24 items, the
+Each seeded rung's interval treats one seed as one number. If every seed scores the same 24 items, the
 interval describes those 24 items. To also count the choice of items, return one score per item,
 keyed by item id, in `info["item_scores"]`. The summary then adds a second interval for the last
 rung that ran. This is the output of a toy study with four seeds on eight right-or-wrong items,
@@ -1128,7 +1183,11 @@ study needs fresh held-out data. A study killed at a screen never opened it. On 
 ## `study.check()` line by line
 
 `study.check(pilot=True, workers=1)` returns a `StudyCheck`; `print(study.check())` shows it. It writes no
-ledger and opens no held-out data. The pilot uses two seeds per arm on the first rung's development
+ledger and opens no held-out data. With `covers="items"`, the pilot scores each arm once on the full
+development split and reports the observed paired SD. The power line gives the required held-out
+unit count at the declared SD. The pilot is separate from the registered run.
+
+For seeded studies, the pilot uses two seeds per arm on the first rung's development
 split. Its seeds start at `first_seed` plus the largest seed cap of any rung, so no rung can run
 them. It also scores the baseline once on the second half of the development split, to see whether
 the evaluator reads `context.split`.

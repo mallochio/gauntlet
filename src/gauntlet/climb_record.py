@@ -24,7 +24,15 @@ from gauntlet.verdict import ClimbStoppedError
 if TYPE_CHECKING:
     from gauntlet.climb import Climb
 
-_EVENTS = ("climb", "climb_opened", "climb_result", "climb_try_started", "climb_try", "climb_final_run")
+_EVENTS = (
+    "climb",
+    "climb_opened",
+    "climb_result",
+    "climb_try_started",
+    "climb_try",
+    "climb_final_run",
+    "climb_extension",
+)
 _READ: dict[tuple[str, str], tuple[int, str, dict[str, list[dict[str, Any]]], list[ClimbTry]]] = {}
 
 
@@ -72,14 +80,11 @@ class ClimbRecord:
     final_runs: list[dict[str, Any]]
     result: ClimbResult | None
     tries: list[ClimbTry] = field(default_factory=list)
+    extensions: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def read(cls, record: Ledger, climb: str) -> ClimbRecord:
-        """Read one climb's entries from the campaign record, reading only entries added since the last call.
-
-        Reuse immutable payloads only when the last cached entry still has the same position and hash.
-        As in ``record_index.index``, the hash chain covers all earlier entries, including saved output digests.
-        """
+        """Reuse immutable entries only while the last cached position and chain hash still match."""
         entries = record.entries
         key = (str(record.path), climb)
         count, head, found, tries = _READ.get(key, (0, "", {}, []))
@@ -101,6 +106,7 @@ class ClimbRecord:
             list(found["climb_final_run"]),
             ClimbResult(**result[0]["result"]) if result else None,
             list(tries),
+            list(found["climb_extension"]),
         )
 
     @property
@@ -114,12 +120,16 @@ class ClimbRecord:
         used = {end["started"]: end["runs"] for end in self.ended}
         return sum(used.get(start["seq"], start["runs"]) for start in self.begun) + len(self.final_runs)
 
+    def limit(self, climb: Climb) -> int:
+        """Count the original scoring budget plus explicitly approved rounds."""
+        return climb.budget + sum(item["runs"] for item in self.extensions)
+
     def remaining(self, climb: Climb) -> int:
         """Count affordable tries after any starting point and final comparison."""
         if self.winner is not None:
             return 0
         owed = 0 if climb.start is None or self.scored(climb.start.name) else climb.seeds
-        return max(0, (climb.budget - climb.reserve - self.spent - owed) // climb.seeds)
+        return max(0, (self.limit(climb) - climb.reserve - self.spent - owed) // climb.seeds)
 
     def scored(self, name: str) -> ClimbTry | None:
         """Return the scored try with this name, if there is one."""
@@ -178,20 +188,6 @@ def score_seed(climb: Any, arm: Any, label: str, seed: int) -> dict[str, Any]:
     except Exception as exc:
         run["problem"] = f"{where}: {type(exc).__name__}: {shown(exc, str)}"
     return run
-
-
-def check_open(climb: Any, state: ClimbRecord) -> None:
-    """Refuse a new try once the climb is finished or its budget cannot pay for one."""
-    if state.winner is not None:
-        raise ClimbStoppedError(f"climb {climb.name!r} already opened its held-out data, so it takes no new tries")
-    left = climb.budget - climb.reserve - state.spent
-    if left < climb.seeds:
-        if climb.proof is not None:
-            raise ClimbStoppedError("the budget is spent; stop or agree on a new search budget")
-        raise ClimbStoppedError(
-            f"the budget is spent: {left} runs are left for tries and one takes {climb.seeds}. "
-            f"Call finish(), which has {climb.reserve} runs held back"
-        )
 
 
 def gain(climb: Any, old: float, new: float) -> float:

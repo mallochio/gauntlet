@@ -141,7 +141,15 @@ def format_summary(study: Study, ledger: Ledger, verdict: Verdict, reason: str) 
     runs = list(ledger.run_records().values())
     gate_lines = [_gate_line(study, runs, record["payload"]) for record in ledger.events("gate")]
     lines.extend(gate_lines or ["  no rung was run"])
-    if gate_lines:
+    if gate_lines and study.claim.covers == "items":
+        lines.append("Paired t intervals cover the choice of independent units. Each method runs once per split.")
+        check = observed_skew(study, ledger)
+        if check is None:
+            lines.append("Skew: too few pairs or no variation to check.")
+        else:
+            status = "warning: uneven tails" if check.toward_benefit or check.toward_harm else "no flag"
+            lines.append(f"Skew: {status} ({check.numbers('independent units')}).")
+    elif gate_lines:
         lines.extend(_coverage_lines(study, ledger))
         lines.append(skew_line(observed_skew(study, ledger)))
     lines.append(f"Verdict: {verdict.value.upper()}")

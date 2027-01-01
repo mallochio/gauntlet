@@ -18,7 +18,8 @@ from gauntlet.item_scores import ITEM_SCORES_MISSING, unmatched_reason
 from gauntlet.ledger import Ledger
 from gauntlet.skew import observed_skew
 from gauntlet.spec import Study
-from gauntlet.stats import fits, power_needs, seeds_for_power
+from gauntlet.stats import fits, power_needs
+from gauntlet.study_units import design_sd, required_units
 from gauntlet.synthetic import Rung
 from gauntlet.verdict import StudyResult, _record_verdict
 
@@ -46,6 +47,9 @@ def _record_terminal(
 
 def _decided_by(study: Study, ledger: Ledger, rung: Rung, estimate: EffectEstimate) -> tuple[float, float, str] | None:
     """Return the bounds of the interval the claim is decided by and a few words on what it counts."""
+    if rung.single_pass:
+        counted = f", across {estimate.n_units} independent units ({estimate.ci_low:+.4f} to {estimate.ci_high:+.4f})"
+        return estimate.ci_low, estimate.ci_high, counted
     if study.claim.covers != SEEDS_AND_ITEMS:
         return estimate.ci_low, estimate.ci_high, ""
     interval = rung_item_interval(study, ledger, rung)
@@ -92,6 +96,11 @@ def _skew_block(study: Study, ledger: Ledger, verdict: Verdict) -> str | None:
     if not (check.toward_harm if confirming else check.toward_benefit):
         return None
     side, tail = ("above", "worse") if confirming else ("below", "better")
+    if study.claim.covers == "items":
+        return (
+            f"the confirm interval is {side} zero, but a few units did much {tail} than the rest "
+            f"({check.numbers('independent units')}). Review the paired differences before trusting the mean"
+        )
     return (
         f"the confirm interval is {side} zero, but a few seeds did much {tail} than the rest "
         f"({check.numbers()}), and the paired t-test is unreliable for such data. "
@@ -102,9 +111,9 @@ def _skew_block(study: Study, ledger: Ledger, verdict: Verdict) -> str | None:
 
 def _confirm_result(study: Study, ledger: Ledger, rung: Rung, estimate: EffectEstimate, seeds_run: int) -> StudyResult:
     """Apply the confirm power check, paired t-test, and skew check."""
-    effect, sd = study.claim.smallest_effect, study.claim.expected_seed_sd * study.claim.sd_safety_margin
-    needed = seeds_for_power(effect, sd, alpha=study.claim.alpha, target_power=study.claim.target_power)
-    if not fits(needed, rung.seeds):
+    effect, sd = study.claim.smallest_effect, design_sd(study.claim) * study.claim.sd_safety_margin
+    needed = required_units(study.claim)
+    if not rung.single_pass and not fits(needed, rung.seeds):
         reason = f"confirm power check needs {power_needs(needed, effect, sd)}, cap is {rung.seeds}"
         _append_gate(ledger, rung, "unaffordable", reason, estimate=estimate, seeds_run=seeds_run)
         return _record_verdict(study, ledger, Verdict.UNAFFORDABLE, reason)

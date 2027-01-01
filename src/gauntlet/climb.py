@@ -41,7 +41,6 @@ from gauntlet.climb_record import (
     ClimbResult,
     ClimbTry,
     beats,
-    check_open,
     gain,
     record_final_run,
     render_climb,
@@ -55,6 +54,7 @@ from gauntlet.ordered_calls import Result, record_in_order
 from gauntlet.preflight.core import held_out_content_digest
 from gauntlet.proof import Proof
 from gauntlet.review import render_climb_review
+from gauntlet.search_rounds import approve_extension, check_open
 from gauntlet.spec import Arm, RunContext, Splits
 from gauntlet.t_test import mean_t_test
 from gauntlet.verdict import ClimbStoppedError
@@ -110,6 +110,10 @@ class Climb:
         with Campaign(self.campaign)._record() as record:
             state = self._read(record)
         return state.remaining(self)
+
+    def approve_extension(self, *, runs: int, by: str, reason: str) -> None:
+        """Approve one more round of an exhausted exact search at a terminal."""
+        approve_extension(self, runs, by, reason)
 
     @property
     def _by(self) -> str:

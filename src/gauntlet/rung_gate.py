@@ -12,8 +12,9 @@ from gauntlet.gate_ledger import _append_gate
 from gauntlet.gates import GateConfig, GateDecision, Verdict, decide_gate
 from gauntlet.item_interval import SEEDS_AND_ITEMS, rung_item_interval
 from gauntlet.ledger import Ledger
-from gauntlet.pairs import by_arm, counted_metrics, counted_payloads, pair_seeds
+from gauntlet.pairs import by_arm, counted_payloads, pair_seeds
 from gauntlet.spec import Study
+from gauntlet.study_units import design_sd, paired_scores, unit_ids
 from gauntlet.synthetic import Rung
 from gauntlet.t_test import paired_t_test
 from gauntlet.verdict import StudyResult, _record_verdict
@@ -68,7 +69,7 @@ def _gate_config(study: Study, rung: Rung) -> GateConfig:
         alpha=study.claim.alpha,
         target_power=study.claim.target_power,
         sd_safety_margin=study.claim.sd_safety_margin,
-        max_seeds=rung.cap,
+        max_seeds=len(unit_ids(study.splits.held_out)) if rung.single_pass else rung.cap,
     )
 
 
@@ -125,7 +126,7 @@ def _screen_result(
     decision = decide_gate(
         _first_screen_estimate(study, ledger, rung, estimate) if rung_index == 0 else estimate,
         config=_gate_config(study, rung),
-        design_sd=study.claim.expected_seed_sd,
+        design_sd=design_sd(study.claim),
         has_next_rung=next_rung is not None,
         next_rung_affordable=next_rung is not None and _budget_after(study, ledger, next_rung),
         first_screen=rung_index == 0,
@@ -150,10 +151,12 @@ def _apply_gate(
 ) -> StudyResult | None:
     """Apply the rung's gate and return a terminal result, if any."""
     try:
-        baseline, treatment = counted_metrics(study, ledger, rung)
+        baseline, treatment = paired_scores(study, ledger, rung)
     except KeyError:
         return _record_verdict(study, ledger, Verdict.INADMISSIBLE, f"{study.claim.metric} missing from a run")
     except ValueError as exc:
+        if rung.single_pass:
+            return _record_verdict(study, ledger, Verdict.INADMISSIBLE, str(exc))
         _append_gate(ledger, rung, "unaffordable", str(exc))
         return _record_verdict(study, ledger, Verdict.UNAFFORDABLE, str(exc))
     estimate = analysis(study, baseline, treatment)

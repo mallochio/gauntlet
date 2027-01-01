@@ -12,7 +12,9 @@ from gauntlet.estimates import sample_sd
 from gauntlet.item_baseline import pilot_lines
 from gauntlet.item_scores import recorded_item_scores, shape_problem
 from gauntlet.ordered_calls import Result, record_in_order
+from gauntlet.run_result import normalized, result_problem
 from gauntlet.seed_reuse import rung_first_seed
+from gauntlet.study_units import score_problem
 
 if TYPE_CHECKING:
     from gauntlet.spec import Study
@@ -27,6 +29,12 @@ def _pilot_result(
     """
     try:
         result = study.evaluator(arm.candidate, context) if returned is None else returned()
+        if context.rung.single_pass:
+            evaluated = normalized(as_evaluation_result(result))
+            problem = result_problem(study.claim, evaluated, context.rung.label, {}) or score_problem(
+                study.claim, evaluated, context.split
+            )
+            return (evaluated, None) if problem is None else (None, f"{arm.name}: {problem}")
     except Exception as exc:
         return None, f"{arm.name} raised {type(exc).__name__}: {exc}"
     evaluated = as_evaluation_result(result)
@@ -68,15 +76,17 @@ def pilot_run(
     arms = (study.baseline, study.treatment)
     paired = _Paired({arm.name: {} for arm in arms})
     first = max(rung_first_seed(study.ladder, step) + step.cap for step in study.ladder.rungs)
-    contexts = [
-        RunContext(rung=rung, arm=arm, seed=first + seed, split=study.splits.dev)
-        for seed in range(seeds)
-        for arm in arms
-    ]
+    if rung.single_pass:
+        first, seeds = 0, 1
+    contexts = [RunContext(rung, arm, first + seed, study.splits.dev) for seed in range(seeds) for arm in arms]
     calls = lambda context: partial(study.evaluator, context.arm.candidate, context)
     problem = record_in_order(contexts, partial(paired.noted, study), workers=workers, call=calls)
     if problem is not None:
         return paired.metrics, None, [f"  pilot        {problem}"]
+    if rung.single_pass:
+        base, treatment = (paired.items[arm.name][0] for arm in arms)
+        observed = sample_sd([treatment[key] - score for key, score in base.items()])
+        return paired.metrics, observed, [f"  pilot        one pass per arm on dev; paired unit SD {observed:.4g}"]
     claims = paired.claims[study.baseline.name], paired.claims[study.treatment.name]
     deltas = [after - before for before, after in zip(*claims, strict=True)]
     observed = sample_sd(deltas) if len(deltas) > 1 else None

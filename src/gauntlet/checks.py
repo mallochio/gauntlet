@@ -11,6 +11,7 @@ from gauntlet.preflight import CheckResult, PreflightCheck
 from gauntlet.preflight_run import hashes_a_file, run_check
 from gauntlet.spec import Arm, Study
 from gauntlet.stats import fits, power_needs, seeds_for_power
+from gauntlet.study_units import design_sd, unit_ids
 from gauntlet.synthetic import Rung
 from gauntlet.verdict import BriefHoldError, StudyResult, _record_verdict
 
@@ -172,7 +173,7 @@ def _budget_stop(study: Study, ledger: Ledger, rung: Rung) -> StudyResult | None
 
 def _measured_sd(study: Study, ledger: Ledger) -> float:
     """Return the declared SD or the last measured SD, whichever is larger."""
-    sd = study.claim.expected_seed_sd
+    sd = design_sd(study.claim)
     for record in reversed(ledger.events("gate")):
         payload = record.get("payload", {})
         measured = payload.get("unit_sd")
@@ -186,8 +187,15 @@ def _power_stop(study: Study, ledger: Ledger, rung: Rung) -> StudyResult | None:
     """Stop as unaffordable when the power check exceeds the rung's seed cap."""
     effect, sd = study.claim.smallest_effect, _measured_sd(study, ledger)
     required = seeds_for_power(effect, sd, alpha=study.claim.alpha, target_power=study.claim.target_power)
-    if fits(required, rung.cap):
+    capacity = len(unit_ids(study.splits.held_out)) if rung.single_pass else rung.cap
+    if fits(required, capacity):
         return None
+    if rung.single_pass:
+        reason = f"power check needs {required} independent held-out units after screening; found {capacity}"
+        ledger.append(
+            "gate", {"rung": rung.label, "action": "unaffordable", "reason": reason, "required_units": required}
+        )
+        return _record_verdict(study, ledger, Verdict.UNAFFORDABLE, reason)
     reason = f"power check needs {power_needs(required, effect, sd)}, cap is {rung.cap}"
     ledger.append(
         "gate",
