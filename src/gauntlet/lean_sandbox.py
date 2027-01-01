@@ -161,8 +161,8 @@ def export_module(
     return run.stdout if run.returncode == 0 else None
 
 
-def compare(sandbox: Path, folder: Path, tools: Path, timeout: float) -> ProofOutcome:
-    """Run Lake's comparator over the two exports and map its exit code."""
+def compare(sandbox: Path, folder: Path, tools: Path, timeout: float) -> tuple[ProofOutcome, str]:
+    """Run Lake's comparator over the two exports, its exit code and its rejection reason."""
     run = subprocess.run(
         [
             tools / "lake",
@@ -175,10 +175,11 @@ def compare(sandbox: Path, folder: Path, tools: Path, timeout: float) -> ProofOu
         cwd=folder,
         env={"PATH": f"{tools}:{os.defpath}", "HOME": str(folder), "COMPARATOR_BWRAP": str(sandbox)},
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        capture_output=True,
         timeout=timeout,
     )
     if run.returncode == 0 and run.stdout.endswith(b"Your solution is okay!\n"):
-        return ProofOutcome.LEAN_CHECKED
-    return ProofOutcome.REJECTED if run.returncode == 1 else ProofOutcome.ERROR
+        return ProofOutcome.LEAN_CHECKED, ""
+    lines = [line.strip() for line in run.stderr.decode(errors="replace").splitlines() if line.strip()]
+    reason = next((line for line in reversed(lines) if line.startswith("error:")), lines[-1] if lines else "")
+    return (ProofOutcome.REJECTED if run.returncode == 1 else ProofOutcome.ERROR), reason

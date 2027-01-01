@@ -101,7 +101,7 @@ class Lean:
         imports = "".join(f"import {module}\n" for module in self.imports)
         return f"{imports}theorem gauntlet_target : {target} := by sorry\n"
 
-    def _check_plain(self, folder: Path, target: str, candidate: str, timeout: float) -> ProofOutcome:
+    def _check_plain(self, folder: Path, target: str, candidate: str, timeout: float) -> tuple[ProofOutcome, str]:
         """Compare a challenge and solution built with Lean's default imports only."""
         manifest = {"version": "1.3.0", "name": "gauntlet", "packages": [], "packagesDir": ".lake/packages"}
         (folder / "lake-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -115,13 +115,14 @@ class Lean:
             cwd=folder,
             env={"PATH": f"{tools}:{os.defpath}", "HOME": str(folder), "COMPARATOR_BWRAP": str(self._sandbox)},
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            capture_output=True,
             timeout=timeout,
         )
         if run.returncode == 0 and run.stdout.endswith(b"Your solution is okay!\n"):
-            return ProofOutcome.LEAN_CHECKED
-        return ProofOutcome.REJECTED if run.returncode == 1 else ProofOutcome.ERROR
+            return ProofOutcome.LEAN_CHECKED, ""
+        lines = [line.strip() for line in run.stderr.decode(errors="replace").splitlines() if line.strip()]
+        reason = next((line for line in reversed(lines) if line.startswith("error:")), lines[-1] if lines else "")
+        return (ProofOutcome.REJECTED if run.returncode == 1 else ProofOutcome.ERROR), reason
 
     def _prepare_project(self, folder: Path, target: str, candidate: str) -> tuple[Path, Path, str]:
         """Stage the project, build directory, generated modules and comparator settings."""
@@ -161,21 +162,21 @@ class Lean:
         (folder / f"{module}.export").write_bytes(exported)
         return None
 
-    def _check_project(self, folder: Path, target: str, candidate: str, timeout: float) -> ProofOutcome:
+    def _check_project(self, folder: Path, target: str, candidate: str, timeout: float) -> tuple[ProofOutcome, str]:
         """Build and export both modules against read-only packages, then compare their exports."""
         build, tools, path = self._prepare_project(folder, target, candidate)
         if not self._compile_needed(folder, build, tools, path, candidate, timeout):
-            return ProofOutcome.ERROR
+            return ProofOutcome.ERROR, "project module build failed"
         for module, failure in (
             ("GauntletChallenge", ProofOutcome.ERROR),
             ("GauntletSolution", ProofOutcome.REJECTED),
         ):
             outcome = self._build_and_export(folder, build, tools, path, module, timeout, failure)
             if outcome is not None:
-                return outcome
+                return outcome, f"{module} build or export failed"
         return compare(self._sandbox, folder, tools, timeout)
 
-    def _check(self, folder: Path, target: str, candidate: str, timeout: float) -> ProofOutcome:
+    def _check(self, folder: Path, target: str, candidate: str, timeout: float) -> tuple[ProofOutcome, str]:
         """Compare a complete Solution module with a separately generated trusted Challenge."""
         if self.project is None:
             return self._check_plain(folder, target, candidate, timeout)

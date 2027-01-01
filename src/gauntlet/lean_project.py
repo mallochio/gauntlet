@@ -94,18 +94,34 @@ def prebuilt_digest(sources: list[tuple[str, Path, dict[str, Any]]]) -> str:
     return digest.hexdigest()
 
 
+def source_digest(project: Path, packages: list[tuple[str, Path, dict[str, Any]]]) -> str:
+    """Hash the project's own Lean modules, leaving out build output and package trees."""
+    roots = {source for _, source, _ in packages}
+    digest = hashlib.sha256()
+    for path in sorted(project.rglob("*.lean")):
+        relative = path.relative_to(project)
+        if any(part in {".lake", ".git"} or part.startswith(".gauntlet_") for part in relative.parts):
+            continue
+        if any(path.is_relative_to(root) for root in roots):
+            continue
+        digest.update(f"{relative.as_posix()}\0{file_sha256(path)}\n".encode())
+    return digest.hexdigest()
+
+
 def project_settings(project: Path) -> dict[str, Any]:
-    """Pin the project's lakefile, manifest and prebuilt dependency contents by hash."""
+    """Pin the project's lakefile, manifest, sources and prebuilt dependency contents by hash."""
     if not project.is_dir():
         raise FileNotFoundError(f"Lean project directory not found: {project}")
     config = lakefile(project)
     _, manifest_path = manifest(project)
+    packages = package_sources(project)
     return {
         "path": str(project),
         "lakefile": config.name,
         "lakefile_sha256": file_sha256(config),
         "manifest_sha256": file_sha256(manifest_path),
-        "prebuilt": prebuilt_digest(package_sources(project)),
+        "sources": source_digest(project, packages),
+        "prebuilt": prebuilt_digest(packages),
     }
 
 
