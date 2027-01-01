@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+refuse() {
+    echo "pre-push: $1" >&2
+    exit 1
+}
+
+while read -r _local_ref commit remote_ref previous; do
+    [[ $remote_ref == refs/heads/main ]] || continue
+    [[ ! $commit =~ ^0+$ ]] || refuse 'Cannot delete main.'
+    [[ $previous =~ ^0+$ ]] || git merge-base --is-ancestor "$previous" "$commit" || refuse 'Fetch first. Main must fast-forward.'
+    [[ $commit == "$(git rev-parse HEAD)" ]] || refuse 'Check out the outgoing commit before pushing main.'
+    [[ -z $(git status --porcelain) ]] || refuse 'Commit or stash changes before pushing main.'
+    just check </dev/null
+    [[ -z $(git status --porcelain) && $commit == "$(git rev-parse HEAD)" ]] || refuse 'Checkout changed during checks.'
+done

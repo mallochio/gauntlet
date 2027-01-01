@@ -1,10 +1,4 @@
-"""A campaign: every run directory for one question, with one look at each held-out set across all of them.
-
-``run_study(study, campaign="runs/sft")`` runs a study in ``runs/sft/<spec hash>``, so a rerun of the same
-spec lands in its own directory. A run directory under a campaign directory joins that campaign too.
-The hash-chained campaign record protects held-out items across studies and tracks exact checks,
-case coverage and unconfirmed findings. A study must retain every opening its campaign recorded.
-"""
+"""Every run for one question, with one look at each held-out set across all of them."""
 
 from __future__ import annotations
 
@@ -25,6 +19,7 @@ from gauntlet.checkin_state import (
 )
 from gauntlet.evidence import attachment, verify_attachments
 from gauntlet.gates import Verdict
+from gauntlet.handoff import render_handoff
 from gauntlet.item_use import (
     DEVELOPMENT,
     EXPLORED,
@@ -39,6 +34,7 @@ from gauntlet.item_use import (
 )
 from gauntlet.ledger import Ledger, LedgerIntegrityError, _unverified
 from gauntlet.preflight.core import held_out_content_digest, item_hashes
+from gauntlet.progress import check_campaign_path, verified_runs
 from gauntlet.record_index import index
 from gauntlet.search_review import proof_lines
 from gauntlet.spec import Split, Study
@@ -124,16 +120,28 @@ class Campaign:
                 fcntl.flock(handle, fcntl.LOCK_EX)
             self._open = _verified(self.path, tail=tail)
             try:
-                _verify_continuations(self.root, self._open)
+                if self._open.has("continued"):
+                    inherit(self._open, continuation_chain(self.root)[1:])
                 yield self._open
             finally:
                 self._open = None
 
     def verify(self) -> None:
-        """Verify the chain and each attached file in its original campaign."""
+        """Check the campaign, attached files and the run ledgers it references."""
+        check_campaign_path(self.path)
+        with self._record() as record:
+            self._verify_record()
+            verified_runs(record)
+
+    def _verify_record(self) -> None:
+        """Check the chain and attachments during execution, without reading concurrent runs."""
         with self._record() as record:
             for source in continuation_chain(self.root) if record.has("continued") else [record]:
                 verify_attachments(source)
+
+    def handoff(self, *plans: Any) -> str:
+        """Read the evidence and limits as Markdown, matching supplied studies, briefs or climbs to their records."""
+        return render_handoff(self.root, plans)
 
     def continue_from(self, old: str | Path) -> None:
         """Continue an earlier campaign: link to its record and inherit every used item and opening."""
@@ -263,13 +271,6 @@ class Campaign:
             outcome = open_split(claim)
             _record_openings(record, run, held_out, ledger)
             return outcome
-
-
-def _verify_continuations(root: Path, record: Ledger) -> None:
-    """Verify every campaign record a continuation links to, finishing an interrupted copy."""
-    if record.events("continued"):
-        chain = continuation_chain(root)
-        inherit(record, chain[1:])
 
 
 def _recorded(study: Study, entry: dict[str, Any]) -> bool:

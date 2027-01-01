@@ -5,6 +5,8 @@ description: "Guides work with Gauntlet in any research field: checking exact wi
 
 # Gauntlet
 
+When resuming after compaction, read `Campaign(root).handoff(plan)` with the original `Study`, `Brief` or `Climb`. Pass multiple plans together, or omit them for proof and finding records. Restore missing evidence before resuming. Keep the registered question, limits and approvals; choose your own approach within them. On older pins without `handoff`, compare the campaign record with each run ledger and the pinned plan.
+
 Before seeing results, write down what would settle the question. Ask the person only what the project cannot tell you. Pick one starter and read its guide in this skill:
 
 - `proof` checks a specific witness or Lean proof. Read `proof.md`.
@@ -20,7 +22,7 @@ For an exhaustive claim, bind the cases and a separate coverage checker before s
 
 Use the project's existing setup and pin if present. Never upgrade a registered campaign or approved brief. Before upgrading a draft, follow `docs/releases.md` in the clone.
 
-For a new project, run this from its root, replacing `SKILL_DIR` with this skill's directory and `proof` with the chosen starter. Sync a uv-managed project first.
+For a new project, use Git credentials with read access to `mallochio/gauntlet`. Run this from the project root, replacing `SKILL_DIR` with this skill's directory and `proof` with the chosen starter. Sync a uv-managed project first.
 
 ```sh
 sh SKILL_DIR/scripts/setup.sh proof

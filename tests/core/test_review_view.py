@@ -75,6 +75,10 @@ def test_the_review_view_reads_real_variant_progress(tmp_path: Path, monkeypatch
     assert "the screen moved the score" in page
     assert "Spent" in page and "1" in page
     assert "not opened" in page
+    handoff = Campaign(tmp_path).handoff(brief)
+    assert "Ana" in handoff and "99 unreserved" in handoff and "no gain at screen" in handoff
+    next(tmp_path.glob("*/ledger.jsonl")).unlink()
+    assert "Restore the ledger" in brief.review() and "Restore the ledger" in Campaign(tmp_path).handoff(brief)
 
 
 def test_a_checkin_lives_outside_campaign_jsonl_and_staleness_covers_variant_ledgers(

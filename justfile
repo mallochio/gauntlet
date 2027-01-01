@@ -17,3 +17,4 @@ setup:
     uv python install 3.11 3.12
     command -v pre-commit >/dev/null || uv tool install --python 3.12 pre-commit==4.7.0
     pre-commit install --install-hooks
+    hook=$(git rev-parse --git-path hooks/pre-push); test "$hook" -ef .githooks/pre-push || ln -s "$PWD/.githooks/pre-push" "$hook"

@@ -13,7 +13,7 @@ rules. [Whether it leads to better research than a Markdown plan is still open](
 
 ## Quickstart
 
-Gauntlet's core needs only the Python standard library. From a clone:
+Gauntlet's core needs only the Python standard library. Use native Git with read access to the repository:
 
 ```bash
 git clone https://github.com/mallochio/gauntlet.git && cd gauntlet
@@ -89,12 +89,19 @@ For Lean, `Proof` supports default imports or a prebuilt Lake project with a man
 ## Resuming after a handoff
 
 Keep the pinned code, inputs, evidence files and **entire campaign directory**, including each run's
-`ledger.jsonl`. A sheet alone cannot restore a run. `Campaign.verify()` checks the campaign chain and
-attached evidence files. It does not check that every study ledger is present.
+`ledger.jsonl`. After a context reset, read the campaign directly. For example, after `python -m examples.arrays`:
 
-Read `campaign.sheet()` for exact checks and findings. For a statistical claim, `study.sheet()` gives
-the plan and `study.review(campaign=...)` shows recorded progress. If a known run is missing, restore
-its original directory before continuing. A brief or climb shows its own progress in `.sheet()`.
+```python
+from examples.arrays import success_rate
+from gauntlet import Campaign
+
+print(Campaign("runs/arrays").handoff(success_rate()))
+```
+
+`handoff()` reads recorded claims without running or writing anything. Pass the original `Study`, `Brief`
+or `Climb` objects for their exact question and limits. The records store hashes of some settings, so
+the handoff asks for a matching plan rather than guessing. It grants no new permission. Keep using
+`.sheet()` and `.review()` for detail. If a run is missing, restore it from backup before continuing.
 
 ## A climb: raise a metric within a budget
 
@@ -283,6 +290,9 @@ that it works.
 
 - For library development, install `uv` and `just`, then run `just setup` once per clone and `just check`
   for lint, types and the default tests on your Python version. GitHub also checks Python 3.10 through 3.15.
+  Setup installs a local hook that rejects deleting or rewriting `main` and runs `just check` on a clean
+  checkout of the outgoing commit before a direct push to `main`. Other branches skip it. GitHub merges,
+  clones without the hook and `--no-verify` bypass it. Check CI before merging.
 - [The guide](examples/README.md): write a study from the template, act on the dry run, read a verdict.
 - [The reference](docs/reference.md): every field, check, and cause of every verdict.
 - [Release checks](docs/releases.md): compare pinned drafts before upgrading a research project.

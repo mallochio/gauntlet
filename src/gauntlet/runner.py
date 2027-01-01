@@ -118,7 +118,7 @@ def _check_before_gate(campaign: Campaign | None, rung: Rung) -> None:
     Each confirm-rung run's record checks only the record's end, so this is where an earlier edit is caught.
     """
     if campaign is not None and rung.role == "confirm":
-        campaign.verify()
+        campaign._verify_record()
 
 
 def _run_rung(

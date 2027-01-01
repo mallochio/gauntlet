@@ -1,10 +1,50 @@
 """Campaign records keep attempts, attached evidence and the claims they support separate."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from gauntlet import Campaign, LedgerIntegrityError, Proof, ProofOutcome, SpecChangedError
+from examples.arrays import VALID, construction, success_rate
+from gauntlet import Campaign, LedgerIntegrityError, Proof, ProofOutcome, SpecChangedError, register_study, run_study
+
+
+def test_handoff_recovers_both_claims_without_reopening_or_recreating_records(tmp_path: Path) -> None:
+    campaign, study, proof = Campaign(tmp_path), success_rate(), construction(tmp_path)
+    assert "Check the original spec" in campaign.handoff(study)
+    assert not campaign.path.exists()
+    proof.register()
+    register_study(study, tmp_path / "generator")
+    assert proof.check(VALID)
+    ledger = run_study(study, tmp_path / "generator").ledger_path
+    original = campaign.path.read_bytes(), ledger.read_bytes()
+    handoff = Campaign(tmp_path).handoff(success_rate())
+    assert study.hypothesis in handoff and "witness_checked" in handoff
+    assert "CONFIRMED" in handoff and "+0.1333" in handoff and "openings: 1" in handoff
+    assert "changed question" not in campaign.handoff(replace(study, hypothesis="changed question"))
+    assert (campaign.path.read_bytes(), ledger.read_bytes()) == original
+    ledger.write_bytes(b"".join(original[1].splitlines(keepends=True)[:-1]))
+    assert "Restore the ledger" in campaign.handoff(study) and "Restore the ledger" in study.review(campaign=tmp_path)
+    ledger.unlink()
+    for report in (campaign.handoff(), study.review(campaign=tmp_path), study.review(run_dir=ledger.parent)):
+        assert "Restore the ledger" in report and str(ledger) in report
+        assert "run_study" not in report and "CONFIRMED" not in report
+    with pytest.raises(LedgerIntegrityError, match="Restore the ledger"):
+        campaign.verify()
+    assert not ledger.exists() and campaign.path.read_bytes() == original[0]
+
+
+def test_verification_never_reinitializes_a_lost_campaign_over_surviving_runs(tmp_path: Path) -> None:
+    campaign, study = Campaign(tmp_path), success_rate()
+    campaign.verify()
+    register_study(study, tmp_path / "generator")
+    campaign.path.unlink()
+    with pytest.raises(LedgerIntegrityError, match="campaign.jsonl"):
+        campaign.verify()
+    assert not campaign.path.exists()
+    campaign.path.touch()
+    for report in (campaign.handoff(study), study.review(campaign=tmp_path)):
+        assert "Incomplete campaign" in report and "run_study" not in report
 
 
 @pytest.fixture

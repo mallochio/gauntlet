@@ -81,6 +81,13 @@ def reuse_problem(record: Ledger, by: str, held_out: Any, *, opened: bool) -> st
 
 def run_problem(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> str | None:
     """Return why the campaign refuses this run directory, or ``None``."""
+    return recorded_problem(record, run, ledger) or reuse_problem(
+        record, run, held_out, opened=ledger.sealed_open_count() > 0
+    )
+
+
+def recorded_problem(record: Ledger, run: str, ledger: Ledger) -> str | None:
+    """Check the recorded openings, confirm runs and verdicts without requesting held-out data."""
     held = {entry["hash"] for entry in ledger.entries}
     found = index(record)
     for head in found.openings.get(run, ()):
@@ -96,7 +103,7 @@ def run_problem(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> str 
                 f"the ledger no longer holds a {kind} the campaign recorded ({head[:12]}); "
                 "it was cut back, deleted, or replaced"
             )
-    return reuse_problem(record, run, held_out, opened=ledger.sealed_open_count() > 0)
+    return None
 
 
 def _inherited_label(value: Any, origin: str) -> str:

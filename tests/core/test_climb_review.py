@@ -26,8 +26,10 @@ def test_the_climb_review_shows_start_tries_crashes_runs_left_and_the_held_out_r
     assert "Runs left" in page
     assert "looks better than it really is" in page
     assert "not opened" in page.lower()
+    assert "4 runs reserved" in Campaign(tmp_path).handoff(climb)
     result = climb.finish()
     assert result is not None
+    assert "Report better; no further tries" in Campaign(tmp_path).handoff(climb)
     Campaign(tmp_path).record_spend("job-1", dollars=1.5, seconds=120, source="compute-mcp")
     page = climb.review()
     assert "Unseen data result" in page
