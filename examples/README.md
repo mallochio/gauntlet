@@ -395,6 +395,9 @@ recorded result of one such study.
   is refused, except that a crash after a held-out write and before its campaign record, followed by a cut
   of that ledger record, still repeats the look.
 - **This is an input boundary, not a sandbox.** Gauntlet withholds held-out items from evaluator inputs before confirm. Code in the same process can still find them in files, module globals, or Python frames and objects.
+- **Lean proofs outside a prebuilt Lake project.** A `Proof` handles default imports, or a prebuilt Lake
+  project with Mathlib and project modules through `project=` and `imports=`; a project with no Lake
+  manifest is checked outside Gauntlet.
 - **Not every research question is a comparison of two methods.** Readings, datings or attributions of
   single objects, estimates with no comparison, and arguments from a few hand-picked cases do not fit a
   Study. Neither does a corpus with no unread material left to hold out.

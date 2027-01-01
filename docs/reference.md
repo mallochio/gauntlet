@@ -37,16 +37,8 @@ trusts Python and the verifier, cannot tell if it ignores a condition, and does 
 
 **Lean.** Use a trusted Linux toolchain directory containing `bin/lake` (tested with
 [Lean 4.35.0](https://github.com/leanprover/lean4/releases/tag/v4.35.0)), with `bwrap` on `PATH` and working
-user namespaces. This path supports one proposition using the modules that ship with Lean (`Init`, `Std`
-and `Lean`).
-
-**Lean projects with dependencies do not fit yet.** A target that needs Mathlib or a project module cannot be
-stated, and a submission that imports one fails to build and ends `REJECTED`, which leaves the claim open
-and says nothing about the proof. Lake's comparator can resolve dependencies, but its sandbox hides home and
-temporary directories. A prebuilt Mathlib would have to sit outside them, or inside the checked project's
-writable `.lake`, where the submission's own build could change it. Gauntlet does not set that up. Check such a proof with the project's own
-pinned build and `#print axioms`, and record the result with `Campaign.finding` and its evidence; the sheet
-shows it as unconfirmed.
+user namespaces. `Lean(toolchain)` supports one proposition using the modules that ship with Lean (`Init`,
+`Std` and `Lean`).
 
 ```python
 import os
@@ -59,6 +51,44 @@ outcome = proof.check("theorem gauntlet_target : ∀ n : Nat, 0 + n = n := Nat.z
 assert outcome is ProofOutcome.LEAN_CHECKED
 ```
 
+**Lean with Mathlib or a project's own modules.** Pass `project=` and `imports=`:
+
+```python
+proof = Proof(name="prime", target="Nat.Prime 5",
+              verifier=Lean(os.environ["GAUNTLET_LEAN"], project="formal",
+                            imports=("Mathlib.Data.Nat.Prime.Defs",)),
+              campaign="runs/prime", timeout=300)
+proof.register()
+outcome = proof.check("import Mathlib.Data.Nat.Prime.Defs\n"
+                      "theorem gauntlet_target : Nat.Prime 5 := by decide")
+```
+
+`project` is a Lake project directory with `lakefile.lean` or `lakefile.toml`, `lake-manifest.json`, its
+prebuilt dependencies (for Mathlib, after `lake exe cache get` and `lake build`) and its own modules at paths
+matching their names from the project root. `imports` are the modules the trusted target may use; a
+submission may import others that the project or its packages provide. Gauntlet copies the project's source,
+hardlinks the prebuilt packages into a read-only part of a temporary workspace, compiles the project modules
+needed by either side, compiles the challenge and solution with `lean` inside bubblewrap, exports both with
+`leanexport`, and compares the exports with Lake's comparator. Packages stay read-only to the submission,
+so it cannot change the user's Mathlib or project files; the comparator compares the target statement's
+whole dependency closure, checks the permitted axioms and replays the proof in the kernel. Registration
+pins the project path, lakefile and manifest hashes, the content hash of the prebuilt `.olean` and `.lean`
+files, `imports`, the toolchain and bubblewrap; changing any of them raises `SpecChangedError`.
+
+Gauntlet does not build Mathlib or download its cache, and plain `Lean(toolchain)` has no dependency on
+Mathlib. The project must already be prebuilt, and the check needs enough memory and time: in a 4-CPU,
+7 GB Linux orb with Mathlib 4.35.0 prebuilt at 7.2 GB, a check importing
+`Mathlib.Data.Nat.Prime.Defs` took about 14 seconds, including about 7.5 seconds rehashing the prebuilt
+files; importing all of `Mathlib` took over five minutes and more than 5 GB of memory. Staging hardlinks
+the packages, so it copies no file contents and needs the project and packages on one filesystem for
+hardlinks. `timeout` applies to each build, export and comparison step; raise it for Mathlib.
+
+**What still does not fit.** `unsolved-problems` has no Lake project: its check script builds modules with
+its own `LEAN_PATH` and a formal-conjectures checkout, so it is not supported by `project=`. A project whose
+modules do not follow Lake's default source layout, or whose lakefile needs custom Lean options, may fail to
+build. Check such proofs with the project's own pinned build and `#print axioms`, and record the result
+with `Campaign.finding` and its evidence; the sheet shows it as unconfirmed.
+
 Gauntlet puts the trusted proposition in `Challenge.lean` with a placeholder proof and the entire submission
 in a separate `Solution.lean`. [Lake's comparator](https://github.com/leanprover/lean4/blob/v4.35.0/src/lake/Lake/CLI/Help.lean#L403-L499)
 compares `gauntlet_target` with the challenge, checks the proof's dependencies against `propext`, `Quot.sound`
@@ -66,7 +96,9 @@ and `Classical.choice`, and replays it in the kernel. A helper alone, a weaker t
 on `sorry` cannot pass. The registration pins the comparison settings, tool binaries, Lean shared libraries
 and bubblewrap by content. Trust the target's translation, installed toolchain (including its standard library),
 sandbox and host. This does not authenticate the installation or protect against someone replacing the record.
-Run `uv run pytest tests/core/test_proof.py -m extra` with `GAUNTLET_LEAN` set to test this path.
+Run `uv run pytest tests/core/test_proof.py tests/core/test_lean_project.py -m extra` with
+`GAUNTLET_LEAN` set, and `GAUNTLET_MATHLIB` pointing at a prebuilt Mathlib checkout for the Mathlib and
+tampering tests.
 
 **Evidence.** Each `proof_check` links the registration hash, SHA-256 of the UTF-8 submission and outcome.
 Keep the text separately to replay it. `REJECTED`, `ERROR` and `TIMEOUT` (default limit 30 seconds) leave the
