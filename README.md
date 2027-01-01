@@ -3,17 +3,27 @@
 > **Experimental.** Gauntlet is a research prototype. Its API may change, and a statistical verdict is a decision
 > under the assumptions you declare, not proof of a claim.
 
-Gauntlet lets a person decide what would answer a research question before agents see the results.
-Write the plan in Python, choose what agents may change, and keep the evidence with the project.
-The runner checks the plan and records decisions. You or your agent choose what to try next.
+Gauntlet lets a human research lead write down, in Python, what a research question means and how
+its answer will be judged, in any field where the answer comes from running code: training a model,
+applying a fixed method to a corpus or catalogue, or checking a construction. Choose the evidence before
+looking at results. A `Proof` checks a construction
+or a Lean theorem against a fixed target. A `Study` tests an effect on fresh data. If the project asks
+both questions, [register both and report separate answers](examples/README.md#one-array-and-a-success-rate).
 
-[Choose by the evidence you need](#pick-the-smallest-thing-that-fits), whether you are checking a
-construction, comparing methods on inscriptions, or training a model. Gauntlet can catch broken
-rules. [Whether it leads to better research than a Markdown plan is still open](#what-is-unproven-and-what-is-missing).
+In a `Brief`, researchers, whether people or coding agents, invent freely inside the lead's bounds.
+The runner makes them try several ideas before going deep, and makes each idea state
+in advance what result would kill it. It keeps the whole team inside one budget and lets one chosen
+idea face the held-out data once. Every verdict goes into a tamper-evident ledger.
+
+**The goal is sound autonomous research inside a human lead's bounds.** We want agents that explore
+beyond the first idea they find, the way a good research team does, and that cannot quietly move the
+goalposts. Writing a plan in Gauntlet should be easy, but being easier than a Markdown plan is not the
+goal. **Whether agents actually do better research under Gauntlet than under a Markdown plan is
+unproven**; see [what is unproven](#what-is-unproven-and-what-is-missing).
 
 ## Quickstart
 
-Gauntlet's core needs only the Python standard library. Use native Git with read access to the repository:
+Gauntlet's core needs only the Python standard library. From a clone:
 
 ```bash
 git clone https://github.com/mallochio/gauntlet.git && cd gauntlet
