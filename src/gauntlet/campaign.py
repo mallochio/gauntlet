@@ -18,12 +18,26 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from gauntlet.checkin_state import continuation_chain, record_spend, relative_link, same_continuation
+from gauntlet.cases import case_lines, plan_cases, record_case
+from gauntlet.checkin_state import _non_negative, continuation_chain, record_spend, relative_link, same_continuation
+from gauntlet.evidence import attachment, verify_attachments
 from gauntlet.gates import Verdict
-from gauntlet.item_use import DEVELOPMENT, EXPLORED, HELD_OUT, inherit, note_items, note_split, notes, reuse_problem
+from gauntlet.item_use import (
+    DEVELOPMENT,
+    EXPLORED,
+    HELD_OUT,
+    current_findings,
+    inherit,
+    note_items,
+    note_split,
+    notes,
+    run_problem,
+    timestamp,
+)
 from gauntlet.ledger import Ledger, LedgerIntegrityError, _unverified
 from gauntlet.preflight.core import held_out_content_digest, item_hashes
 from gauntlet.record_index import index
+from gauntlet.search_review import proof_lines
 from gauntlet.spec import Split, Study
 from gauntlet.verdict import SpecChangedError, StudyResult, _record_verdict
 
@@ -121,9 +135,10 @@ class Campaign:
                 self._open = None
 
     def verify(self) -> None:
-        """Check the record now, so a damaged one stops a run before it writes anything to its study."""
-        with self._record():
-            pass
+        """Verify the chain and each attached file in its original campaign."""
+        with self._record() as record:
+            for source in continuation_chain(self.root) if record.has("continued") else [record]:
+                verify_attachments(source)
 
     def continue_from(self, old: str | Path) -> None:
         """Continue an earlier campaign: link to its record and inherit every used item and opening."""
@@ -156,19 +171,48 @@ class Campaign:
             note_items(record, by, EXPLORED, hashes)
             record.append("explored", {"by": by, "count": len(hashes)})
 
-    def finding(self, text: str, *, evidence: str = "") -> None:
-        """Record something the explored data suggested; the sheet lists it as unconfirmed."""
+    def probe(self, command: str, *, seconds: float, result: str) -> None:
+        """Log an unscored test without executing the command or charging a scoring run."""
+        if not command.strip() or not result.strip():
+            raise ValueError("a probe needs a command and result")
+        with self._record() as record:
+            record.append(
+                "probe",
+                {"command": command, "seconds": _non_negative("seconds", seconds), "result": result, "at": timestamp()},
+            )
+
+    def plan_cases(self, cases: Iterable[str]) -> None:
+        """Fix the ordered cases to cover in this campaign."""
+        with self._record() as record:
+            plan_cases(record, cases)
+
+    def record_case(self, case: str, *, job_id: str, outcome: str, evidence_file: str | Path | None = None) -> None:
+        """Record one attempt against a job in this campaign's default spend log."""
+        with self._record() as record:
+            record_case(record, case, job_id, outcome, evidence_file)
+
+    def finding(
+        self, text: str, *, evidence: str = "", evidence_file: str | Path | None = None, corrects: str | None = None
+    ) -> str:
+        """Append an unconfirmed observation and return its record hash for later corrections."""
         if not text.strip():
             raise ValueError("a finding must not be empty")
+        if evidence and evidence_file is not None:
+            raise ValueError("give evidence or evidence_file, not both")
         with self._record() as record:
-            record.append("finding", {"text": text, "evidence": evidence})
+            note = {"text": text, "evidence": evidence, "at": timestamp(), **attachment(record.path, evidence_file)}
+            if corrects is not None:
+                if corrects not in current_findings(record):
+                    raise ValueError("corrects must name a current finding in this campaign")
+                note["corrects"] = corrects
+            return record.append("finding", note)["hash"]
 
     def sheet(self) -> str:
         """Return exact checks, findings and explored items as Markdown."""
         lines: list[str] = []
         if self.path.is_file():
             with self._record() as record:
-                lines = _proofs(record) + notes(record)
+                lines = proof_lines(record) + case_lines(record) + notes(record)
         return "\n".join([f"# Campaign: {self.root.name}", "", *(lines or ["Nothing explored yet.", ""])])
 
     def catch_up(self, study: Study, ledger: Ledger) -> None:
@@ -198,7 +242,7 @@ class Campaign:
             ledger.on_write = lambda written: self._note_write(run, study, written)
             if run not in index(record).studies:
                 record.append("study", {"run": run, "name": study.name, "spec_hash": study.spec_hash()})
-            problem = _problem(record, run, held_out, ledger)
+            problem = run_problem(record, run, held_out, ledger)
             if problem is not None:
                 record.append("refused", {"run": run, "reason": problem})
                 return _record_verdict(study, ledger, Verdict.INADMISSIBLE, problem)
@@ -219,46 +263,11 @@ class Campaign:
             return outcome
 
 
-def _proofs(record: Ledger) -> list[str]:
-    """Show each submission under its own target, never as a statistical verdict or priority claim."""
-    lines: list[str] = []
-    checks = record.events("proof_check")
-    for entry in record.events("proof"):
-        plan = entry["payload"]
-        lines += [f"## Exact check: {plan['name']} ({plan['verifier']['kind']})", "", plan["target"], ""]
-        attempts = [check["payload"] for check in checks if check["payload"]["proof"] == entry["hash"]]
-        lines.extend(f"- `{attempt['candidate_sha256'][:12]}`: {attempt['outcome']}" for attempt in attempts)
-        if not attempts:
-            lines.append("No submissions yet.")
-        lines.append("")
-    return lines
-
-
 def _verify_continuations(root: Path, record: Ledger) -> None:
     """Verify every campaign record a continuation links to, finishing an interrupted copy."""
     if record.events("continued"):
         chain = continuation_chain(root)
         inherit(record, chain[1:])
-
-
-def _problem(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> str | None:
-    """Return why the campaign refuses this run directory, or ``None``."""
-    held = {entry["hash"] for entry in ledger.entries}
-    found = index(record)
-    for head in found.openings.get(run, ()):
-        if head not in held:
-            return (
-                f"the ledger no longer holds the held-out opening the campaign recorded ({head[:12]}); "
-                "it was cut back, deleted, or replaced"
-            )
-    for event, head in found.records.get(run, ()):
-        if head not in held:
-            kind = "verdict" if event == "verdict" else "held-out run"
-            return (
-                f"the ledger no longer holds a {kind} the campaign recorded ({head[:12]}); "
-                "it was cut back, deleted, or replaced"
-            )
-    return reuse_problem(record, run, held_out, opened=ledger.sealed_open_count() > 0)
 
 
 def _recorded(study: Study, entry: dict[str, Any]) -> bool:

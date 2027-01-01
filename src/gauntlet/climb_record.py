@@ -9,12 +9,15 @@ from typing import TYPE_CHECKING, Any
 
 from gauntlet.brief_rules import sha
 from gauntlet.campaign import Campaign
+from gauntlet.evidence import scored_output
 from gauntlet.item_use import notes
 from gauntlet.ledger import Ledger
 from gauntlet.ledger_parse import _Record
+from gauntlet.native_files import candidate_sources
 from gauntlet.review_html import plain_candidate
-from gauntlet.run_result import REASON_TEXT_LIMIT, normalized, result_problem, shown
-from gauntlet.spec import Arm, Claim, RunContext, as_evaluation_result
+from gauntlet.run_result import REASON_TEXT_LIMIT, normalized, result_problem, shown, storable_info
+from gauntlet.search_review import exact_summary, proof_lines
+from gauntlet.spec import Arm, Claim, RunContext, Split, as_evaluation_result
 from gauntlet.synthetic import Rung
 from gauntlet.verdict import ClimbStoppedError
 
@@ -34,6 +37,13 @@ class ClimbTry:
     score: float | None
     kept: bool
     problem: str = ""
+    results: tuple[dict[str, Any], ...] = ()
+
+    @classmethod
+    def from_record(cls, entry: dict[str, Any]) -> ClimbTry:
+        """Rebuild a try, including older records without individual results."""
+        fields = (entry["name"], entry["reason"], entry["score"], entry["kept"], entry["problem"])
+        return cls(*fields, tuple(entry.get("results", ())))
 
 
 @dataclass(frozen=True)
@@ -67,10 +77,8 @@ class ClimbRecord:
     def read(cls, record: Ledger, climb: str) -> ClimbRecord:
         """Read one climb's entries from the campaign record, reading only entries added since the last call.
 
-        What was found is kept per file and climb only while the record still holds, at the same place, the entry
-        it last read; each hash covers the one before it, so the earlier entries are then the same ones, as in
-        ``record_index.index``. Any other record is read from the start. Every read shares the payloads it hands out,
-        so they refuse changes.
+        Reuse immutable payloads only when the last cached entry still has the same position and hash.
+        As in ``record_index.index``, the hash chain covers all earlier entries, including saved output digests.
         """
         entries = record.entries
         key = (str(record.path), climb)
@@ -82,7 +90,7 @@ class ClimbRecord:
             if payloads is not None and entry["payload"]["climb"] == climb:
                 payloads.append(_Record({**entry["payload"], "seq": entry["seq"]}))
                 if entry["event"] == "climb_try":
-                    tries.append(ClimbTry(**{part: payloads[-1][part] for part in ClimbTry.__dataclass_fields__}))
+                    tries.append(ClimbTry.from_record(payloads[-1]))
         _READ[key] = (len(entries), entries[-1]["hash"] if entries else "", found, tries)
         settings, winner, result = (found[event] for event in ("climb", "climb_opened", "climb_result"))
         return cls(
@@ -106,6 +114,13 @@ class ClimbRecord:
         used = {end["started"]: end["runs"] for end in self.ended}
         return sum(used.get(start["seq"], start["runs"]) for start in self.begun) + len(self.final_runs)
 
+    def remaining(self, climb: Climb) -> int:
+        """Count affordable tries after any starting point and final comparison."""
+        if self.winner is not None:
+            return 0
+        owed = 0 if climb.start is None or self.scored(climb.start.name) else climb.seeds
+        return max(0, (climb.budget - climb.reserve - self.spent - owed) // climb.seeds)
+
     def scored(self, name: str) -> ClimbTry | None:
         """Return the scored try with this name, if there is one."""
         return next((entry for entry in self.tries if entry.name == name and entry.score is not None), None)
@@ -123,7 +138,9 @@ class ClimbRecord:
 
 def try_started(climb: str, arm: Arm, reason: str, runs: int) -> dict[str, Any]:
     """Return the entry that reserves a try's runs, with its candidate when the record can hold it."""
-    entry = {"climb": climb, "name": arm.name, "reason": reason, "runs": runs}
+    entry: dict[str, Any] = {"climb": climb, "name": arm.name, "reason": reason, "runs": runs}
+    if sources := candidate_sources(arm.candidate):
+        entry["sources"] = sources
     change = arm.change or shown(arm.candidate, plain_candidate, limit=REASON_TEXT_LIMIT)
     entry |= {"change": change, "candidate_hash": sha(arm.candidate)}
     return {**entry, "candidate": arm.candidate} if is_plain(arm.candidate) else entry
@@ -137,18 +154,30 @@ def is_plain(candidate: Any) -> bool:
         return False
 
 
-def score_seed(climb: Any, arm: Any, label: str, seed: int) -> tuple[float | None, str]:
-    """Score one candidate at one seed; return its score, or None and why it crashed."""
-    split = climb.splits.dev if label == "climb" else climb.splits.held_out
+def score_seed(climb: Any, arm: Any, label: str, seed: int) -> dict[str, Any]:
+    """Use unclustered rung metadata for odd splits. Climb schedules its own seeds independently."""
+    if climb.proof is not None:
+        split = Split("target", (climb.proof.target,))
+    else:
+        split = climb.splits.dev if label == "climb" else climb.splits.held_out
     role = "screen" if label == "climb" else "confirm"
-    rung = Rung(label, 1.0, max(2, split.size), 2, 1.0, role)
+    examples = max(2, split.size)
+    rung = Rung(label, 1.0, examples, examples if examples % 2 else 2, 1.0, role)
     where = f"arm {arm.name}, seed {seed}"
+    run: dict[str, Any] = {"seed": seed, "score": None, "problem": ""}
     try:
         result = normalized(as_evaluation_result(climb.score(arm.candidate, RunContext(rung, arm, seed, split))))
+        run.update(metrics=storable_info(result.metrics), info=storable_info(result.info))
         problem = result_problem(Claim(metric=climb.metric), result, label, {})
-        return (None, f"{where}: {problem}") if problem else (float(result.metrics[climb.metric]), "")
+        if problem:
+            run["problem"] = f"{where}: {problem}"
+        else:
+            run["score"] = float(result.metrics[climb.metric])
+            if climb.proof is not None:
+                run.update(scored_output(Campaign(climb.campaign).path, run["info"]))
     except Exception as exc:
-        return None, f"{where}: {type(exc).__name__}: {shown(exc, str)}"
+        run["problem"] = f"{where}: {type(exc).__name__}: {shown(exc, str)}"
+    return run
 
 
 def check_open(climb: Any, state: ClimbRecord) -> None:
@@ -157,6 +186,8 @@ def check_open(climb: Any, state: ClimbRecord) -> None:
         raise ClimbStoppedError(f"climb {climb.name!r} already opened its held-out data, so it takes no new tries")
     left = climb.budget - climb.reserve - state.spent
     if left < climb.seeds:
+        if climb.proof is not None:
+            raise ClimbStoppedError("the budget is spent; stop or agree on a new search budget")
         raise ClimbStoppedError(
             f"the budget is spent: {left} runs are left for tries and one takes {climb.seeds}. "
             f"Call finish(), which has {climb.reserve} runs held back"
@@ -189,12 +220,11 @@ def winner_arm(climb: Any, state: ClimbRecord, name: str) -> Arm:
 
 def record_final_run(climb: Any, side: str, arm: Arm, seed: int, ran: Any) -> None:
     """Make and record one held-out run, or what the scorer returned for it in a worker; stop on a crash."""
-    score, problem = (ran or partial(score_seed, climb, arm, "final", seed))()
+    run = (ran or partial(score_seed, climb, arm, "final", seed))()
     with Campaign(climb.campaign)._record() as record:
-        run = {"climb": climb.name, "arm": side, "seed": seed, "score": score, "problem": problem}
-        record.append("climb_final_run", run)
-    if score is None:
-        raise ClimbStoppedError(f"a held-out run crashed: {problem}. Fix the cause and call finish() again")
+        record.append("climb_final_run", {"climb": climb.name, "arm": side, **run})
+    if run["score"] is None:
+        raise ClimbStoppedError(f"a held-out run crashed: {run['problem']}. Fix the cause and call finish() again")
 
 
 def _cell(text: str) -> str:
@@ -205,7 +235,7 @@ def _cell(text: str) -> str:
 def _try_rows(record: ClimbRecord) -> list[str]:
     """Return one table row per try, in the order they began, with those that never ended."""
     ends = {end["started"]: end for end in record.ended}
-    rows = ["| Try | Change | Reason | Development score | Outcome |", "| --- | --- | --- | --- | --- |"]
+    rows = ["| Try | Change | Reason | Score | Outcome | Seconds |", "| --- | --- | --- | --- | --- | --- |"]
     for start in record.begun:
         end = ends.get(start["seq"])
         if end is None:
@@ -214,9 +244,9 @@ def _try_rows(record: ClimbRecord) -> list[str]:
             score, outcome = "", f"crashed: {end['problem']}"
         else:
             score, outcome = f"{end['score']:.6g}", "**kept**" if end["kept"] else "not kept"
-        rows.append(
-            "| " + " | ".join(map(_cell, (start["name"], start["change"], start["reason"], score, outcome))) + " |"
-        )
+        seconds = f"{end['seconds']:.3g}" if end and end.get("seconds") is not None else ""
+        cells = (start["name"], start["change"], start["reason"], score, outcome, seconds)
+        rows.append("| " + " | ".join(map(_cell, cells)) + " |")
     return rows
 
 
@@ -242,11 +272,14 @@ def _result_lines(record: ClimbRecord) -> list[str]:
 
 def render_climb(climb: Climb, record: ClimbRecord, campaign: Ledger | None, warning: str = "") -> str:
     """Return the climb as Markdown: its fixed settings, every try, the held-out result, and exploration notes."""
-    dev, held_out = climb.splits.dev, climb.splits.held_out
     margin = f" by more than {climb.margin:g}" if climb.margin else ""
     lines = [f"# Climb: {climb.name}", ""]
     if warning:
         lines += [f"**Warning.** {warning}", ""]
+    if climb.proof is not None:
+        lines += [climb.proof.target, "", *exact_summary(climb, record, campaign), "", *_try_rows(record)]
+        return "\n".join(lines + (["", *proof_lines(campaign, climb.proof.name), *notes(campaign)] if campaign else []))
+    dev, held_out = climb.splits.dev, climb.splits.held_out
     lines += [
         f"- Metric `{climb.metric}`, {climb.direction} is better.",
         f"- Development split `{dev.name}`: {dev.size} items. Held-out split `{held_out.name}`: {held_out.size} items.",

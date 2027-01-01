@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from gauntlet.checkin_state import campaign_around, open_complete
+from gauntlet.item_use import current_findings
 from gauntlet.ledger import Ledger
 from gauntlet.record_index import index
 
@@ -152,7 +153,7 @@ def _brief_state(brief: Brief) -> tuple[Any, list[dict[str, Any]], list[dict[str
         learned = [dict(entry["payload"]) for entry in record.events("learned")]
         promoted_events = record.events("promoted")
         promoted = dict(promoted_events[0]["payload"]) if promoted_events else None
-        findings = [dict(entry["payload"]) for entry in record.events("finding")]
+        findings = list(current_findings(record).values())
         explored = [dict(entry["payload"]) for entry in record.events("explored")]
     return approved_by, variants, learned, promoted, findings, explored
 

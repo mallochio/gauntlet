@@ -15,7 +15,7 @@ from gauntlet.checkin_state import spend_records
 from gauntlet.progress import BriefProgress, StudyProgress, brief_progress, study_progress
 from gauntlet.review_diff import diff_rows, diff_section
 from gauntlet.review_html import STYLE, esc, inline, is_brief, is_climb, study_of, unseen_line
-from gauntlet.review_progress import climb_runs_left, climb_what_done, what_done
+from gauntlet.review_progress import climb_what_done, what_done
 from gauntlet.review_sections import (
     boundaries,
     checkin_section,
@@ -27,6 +27,7 @@ from gauntlet.review_sections import (
     details_section,
     understand,
 )
+from gauntlet.search_review import exact_summary, search_notes
 
 if TYPE_CHECKING:
     from gauntlet.study_check import StudyCheck
@@ -200,7 +201,7 @@ def _climb_bottom_line(climb: Any, record: Any) -> str:
 
 def _climb_next_steps(climb: Any, record: Any) -> list[str]:
     """Render the one decision needed, or the next automatic step, for a climb."""
-    left = climb_runs_left(climb, record)
+    left = record.remaining(climb)
     if not record.begun:
         step = "No decision yet: the first try will score the starting point and one change."
     elif record.result is not None:
@@ -230,6 +231,7 @@ def render_climb_review(
     climb: Any,
     record: Any,
     *,
+    campaign: Any = None,
     checkin: CheckIn | None = None,
     path: str | Path | None = None,
     warning: str = "",
@@ -237,13 +239,17 @@ def render_climb_review(
     """Return a self-contained HTML review view for a Climb."""
     spend = spend_records(climb, path=path)
     warning_lines = [f'<p class="status fail">{esc(warning)}</p>'] if warning else []
+    if climb.proof:
+        lead, step = exact_summary(climb, record, campaign)
+        summary = [f"<p><b>Bottom line</b> {esc(lead)}</p>", "<h2>Next step</h2>", f"<p>{esc(step)}</p>"]
+    else:
+        summary = [_climb_bottom_line(climb, record), *_climb_next_steps(climb, record), *climb_task(climb)]
     lines = [
         *_page_head(climb),
         *climb_header(climb),
         *warning_lines,
-        _climb_bottom_line(climb, record),
-        *_climb_next_steps(climb, record),
-        *climb_task(climb),
+        *summary,
+        *search_notes(climb, campaign),
         *climb_what_done(climb, record),
         *climb_understand(climb),
         *checkin_section(climb, checkin, None, None),

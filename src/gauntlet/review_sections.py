@@ -10,7 +10,6 @@ from gauntlet.checkin import CheckIn
 from gauntlet.fingerprint import canonical_json
 from gauntlet.progress import BriefProgress, StudyProgress
 from gauntlet.review_html import esc, inline, is_brief, num, plain_candidate, short, table
-from gauntlet.review_progress import climb_runs_left
 
 if TYPE_CHECKING:
     from gauntlet.study_check import StudyCheck
@@ -210,6 +209,8 @@ def _climb_goal(climb: Any) -> str:
     """Return the climb's plain-language goal, or one derived from its metric."""
     if climb.goal:
         return climb.goal
+    if climb.proof:
+        return climb.proof.target
     verb = "Raise" if climb.direction == "higher" else "Lower"
     return f"{verb} {climb.metric}"
 
@@ -235,7 +236,11 @@ def climb_task(climb: Any) -> list[str]:
 
 def climb_understand(climb: Any) -> list[str]:
     """Render the warning about the best score on practice data."""
-    del climb
+    if climb.proof:
+        return [
+            "<h2>What this means</h2>",
+            "<p>Scores guide the search. Only the checker can accept a submission. A failed search leaves the claim open.</p>",
+        ]
     return [
         "<h2>What this means</h2>",
         "<p>The best score on practice data looks better than it really is, because we chose the change that "
@@ -249,29 +254,37 @@ def climb_boundaries(climb: Any, record: Any, spend: list[dict[str, Any]] | None
     opened = record.winner is not None or bool(record.final_runs) or record.result is not None
     items = [
         ("All runs used", f"{record.spent} of {climb.budget}"),
-        ("Runs left for tries", str(climb_runs_left(climb, record))),
-        ("Final check", f"{climb.reserve} scoring runs {'used' if opened else 'saved'}"),
-        ("Unseen data", "opened" if opened else "not opened"),
-        *spend_facts(spend or []),
+        ("Tries left", str(record.remaining(climb)))
+        if climb.proof
+        else ("Runs left for tries", str(record.remaining(climb))),
     ]
+    if not climb.proof:
+        items += [
+            ("Final check", f"{climb.reserve} scoring runs {'used' if opened else 'saved'}"),
+            ("Unseen data", "opened" if opened else "not opened"),
+        ]
+    items += spend_facts(spend or [])
     cells = "".join(f'<div class="fact"><b>{esc(label)}</b>{esc(value)}</div>' for label, value in items)
     return ["<h2>Cost</h2>", f'<div class="facts">{cells}</div>']
 
 
 def climb_details(climb: Any) -> list[str]:
     """Render the climb's hashes, internal settings, and tracked files in a closed details block."""
-    dev, held_out = climb.splits.dev, climb.splits.held_out
     files = sorted([str(item) for item in climb.harness] + [str(item) for item in climb.open_files])
     facts = [
         ("Spec hash", climb.spec_hash()),
         ("Metric", f"{climb.metric}; {climb.direction} is better"),
         ("Seeds per try", str(climb.seeds)),
         ("Margin", num(climb.margin)),
-        ("Final seeds", str(climb.final_seeds)),
-        ("Splits", f"{dev.name} ({dev.size}) / {held_out.name} ({held_out.size})"),
-        ("Split fingerprints", f"{dev.fingerprint} / {held_out.fingerprint}"),
         ("Harness files", short(files, 400)),
     ]
+    if not climb.proof:
+        dev, held_out = climb.splits.dev, climb.splits.held_out
+        facts += [
+            ("Final seeds", str(climb.final_seeds)),
+            ("Splits", f"{dev.name} ({dev.size}) / {held_out.name} ({held_out.size})"),
+            ("Split fingerprints", f"{dev.fingerprint} / {held_out.fingerprint}"),
+        ]
     lines = ["<details><summary>Technical details</summary>"]
     lines += [f"<p>{esc(label)} <code>{esc(value)}</code></p>" for label, value in facts]
     return lines + ["</details>"]

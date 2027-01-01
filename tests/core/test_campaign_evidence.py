@@ -1,0 +1,76 @@
+"""Campaign records keep attempts, attached evidence and the claims they support separate."""
+
+from pathlib import Path
+
+import pytest
+
+from gauntlet import Campaign, LedgerIntegrityError, SpecChangedError
+
+
+def test_verify_checks_original_bytes_through_continuations(tmp_path: Path) -> None:
+    first = Campaign(tmp_path / "original")
+    first.finding("legacy reference", evidence="missing.file")
+    first.verify()
+    log = first.root / "run.log"
+    log.write_bytes(b"original")
+    first.finding("partial result", evidence_file="run.log")
+    next_campaign = Campaign(tmp_path / "next")
+    next_campaign.continue_from(first.root)
+    next_campaign.verify()
+    (next_campaign.root / "run.log").write_bytes(b"original")
+    log.write_bytes(b"modified")
+    assert "SHA-256 recorded" in next_campaign.sheet()
+    with pytest.raises(LedgerIntegrityError, match="run.log"):
+        next_campaign.verify()
+    log.unlink()
+    with pytest.raises(LedgerIntegrityError, match="run.log"):
+        first.verify()
+    log.symlink_to(next_campaign.root / "run.log")
+    with pytest.raises(LedgerIntegrityError, match="run.log"):
+        next_campaign.verify()
+    log.unlink()
+    log.write_bytes(b"original")
+    next_campaign.verify()
+
+
+def test_only_regular_campaign_files_can_be_attached(tmp_path: Path) -> None:
+    campaign = Campaign(tmp_path / "runs")
+    campaign.verify()
+    (tmp_path / "outside").write_text("data")
+    (campaign.root / "alias").hardlink_to(campaign.path)
+    for path in ["alias", "campaign.jsonl", ".", "missing", "../outside", tmp_path / "outside"]:
+        with pytest.raises(ValueError, match="evidence_file"):
+            campaign.finding("unconfirmed", evidence_file=path)
+    with pytest.raises(ValueError, match="not both"):
+        campaign.finding("unconfirmed", evidence_file="log", evidence="url")
+    assert not campaign.path.read_bytes()
+
+
+def test_case_retries_count_once_for_coverage_but_each_job_costs_time(tmp_path: Path) -> None:
+    campaign = Campaign(tmp_path)
+    campaign.plan_cases(["import", "export"])
+    campaign.plan_cases(["import", "export"])
+    with pytest.raises(SpecChangedError):
+        campaign.plan_cases(["export", "import"])
+    with pytest.raises(ValueError, match="record_spend"):
+        campaign.record_case("import", job_id="one", outcome="timed_out")
+    for job, seconds in [("one", 17), ("two", 23), ("other", 100)]:
+        campaign.record_spend(job, dollars=seconds / 10, seconds=seconds, source="timer")
+    for _ in range(2):
+        campaign.record_case("import", job_id="one", outcome="timed_out")
+    assert "1 timed_out, 1 planned" in campaign.sheet()
+    with pytest.raises(ValueError, match="job_id"):
+        campaign.record_case("export", job_id="one", outcome="failed")
+    (tmp_path / "proof").write_text("partial")
+    campaign.record_case("import", job_id="two", outcome="needs_check", evidence_file="proof")
+    sheet = campaign.sheet()
+    assert "1 needs_check, 1 planned" in sheet and "export: planned" in sheet
+    assert sheet.index("(one): timed_out") < sheet.index("(two): needs_check")
+    assert "40 seconds. Cost: $4.00" in sheet
+    later = Campaign(tmp_path / "next")
+    later.continue_from(tmp_path)
+    later.plan_cases(["new"])
+    assert "import" not in later.sheet()
+    (tmp_path / "proof").unlink()
+    with pytest.raises(LedgerIntegrityError, match="proof"):
+        later.verify()

@@ -41,6 +41,7 @@ from gauntlet.brief_sheet import render_brief
 from gauntlet.campaign import Campaign
 from gauntlet.checkin import CheckIn, checkins_path, read_checkins, record_checkin
 from gauntlet.fingerprint import stable_value
+from gauntlet.item_use import timestamp
 from gauntlet.review import render_review
 from gauntlet.verdict import BriefHoldError
 
@@ -171,7 +172,10 @@ class Brief:
             raise ValueError("a learned note must not be empty")
         self._own(study)
         with self._record() as record:
-            record.append("learned", {"name": study.treatment.name, "spec_hash": study.spec_hash(), "note": note})
+            record.append(
+                "learned",
+                {"name": study.treatment.name, "spec_hash": study.spec_hash(), "note": note, "at": timestamp()},
+            )
 
     def promote(self, study: Any, *, by: str) -> None:
         """Choose the one variant that faces the held-out data, after its last development rung passed."""

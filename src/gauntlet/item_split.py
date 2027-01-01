@@ -11,9 +11,22 @@ from gauntlet.brief_rules import sha
 from gauntlet.campaign import Campaign
 from gauntlet.entities import Split, Splits
 from gauntlet.fingerprint import canonical_json
-from gauntlet.preflight.core import item_hashes
+from gauntlet.preflight.core import item_hashes, overlapping_keys
 from gauntlet.record_index import index
 from gauntlet.verdict import SpecChangedError
+
+
+def comparison_splits(climb: Any) -> Splits:
+    """Build or check the two splits for a climb with a final comparison."""
+    if climb.target_score is not None:
+        raise ValueError("target_score needs a proof")
+    if (climb.splits is None) == (climb.items is None):
+        raise ValueError("give Climb items=... to split the data itself, or splits=..., not both")
+    splits = climb.splits or split_items(climb.items or (), climb.group_key, climb.campaign, climb.name)
+    overlap = overlapping_keys(splits.dev, splits.held_out)
+    if overlap:
+        raise ValueError(f"development and held-out splits overlap on {len(overlap)} items, such as {overlap[0]!r}")
+    return splits
 
 
 def _group_id(item: Any, group_key: str | None) -> str:
