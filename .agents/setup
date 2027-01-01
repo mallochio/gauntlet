@@ -16,13 +16,13 @@ if ! command -v uv >/dev/null 2>&1; then
   curl -LsSf --compressed https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh
 fi
 
-log "syncing the locked Python environment"
-uv sync --locked --no-progress
+if ! command -v just >/dev/null 2>&1; then
+  log "installing just"
+  uv tool install rust-just
+fi
 
-log "installing the Git hooks"
-uv python install 3.11 3.12
-uv tool install pre-commit
-pre-commit install --install-hooks
+log "syncing the locked Python environment and installing Git hooks"
+just setup
 
 log "verifying the environment"
 uv run --no-sync python -c 'import gauntlet, numpy, pytest; print(gauntlet.__file__)'

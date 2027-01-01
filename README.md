@@ -3,23 +3,13 @@
 > **Experimental.** Gauntlet is a research prototype. Its API may change, and a statistical verdict is a decision
 > under the assumptions you declare, not proof of a claim.
 
-Gauntlet lets a human research lead write down, in Python, what a research question means and how
-its answer will be judged, in any field where the answer comes from running code: training a model,
-applying a fixed method to a corpus or catalogue, or checking a construction. Choose the evidence before
-looking at results. A `Proof` checks a construction
-or a Lean theorem against a fixed target. A `Study` tests an effect on fresh data. If the project asks
-both questions, [register both and report separate answers](examples/README.md#one-array-and-a-success-rate).
+Gauntlet lets a person decide what would answer a research question before agents see the results.
+Write the plan in Python, choose what agents may change, and keep the evidence with the project.
+The runner checks the plan and records decisions. You or your agent choose what to try next.
 
-In a `Brief`, researchers, whether people or coding agents, invent freely inside the lead's bounds.
-The runner makes them try several ideas before going deep, and makes each idea state
-in advance what result would kill it. It keeps the whole team inside one budget and lets one chosen
-idea face the held-out data once. Every verdict goes into a tamper-evident ledger.
-
-**The goal is sound autonomous research inside a human lead's bounds.** We want agents that explore
-beyond the first idea they find, the way a good research team does, and that cannot quietly move the
-goalposts. Writing a plan in Gauntlet should be easy, but being easier than a Markdown plan is not the
-goal. **Whether agents actually do better research under Gauntlet than under a Markdown plan is
-unproven**; see [what is unproven](#what-is-unproven-and-what-is-missing).
+[Choose by the evidence you need](#pick-the-smallest-thing-that-fits), whether you are checking a
+construction, comparing methods on inscriptions, or training a model. Gauntlet can catch broken
+rules. [Whether it leads to better research than a Markdown plan is still open](#what-is-unproven-and-what-is-missing).
 
 ## Quickstart
 
@@ -42,20 +32,9 @@ The run takes about a second and ends like this:
 Verdict: CONFIRMED
 ```
 
-**No training, seeds or compute ladder?** [`examples/spelling.py`](examples/spelling.py) tests a fixed
-rule on fixed texts: does folding spelling variants let a word list match more of each inscription? Run
-`uv run python -m examples.spelling --run`. [Which research fits](#which-research-fits) says when this shape
-works and when it does not.
-
-**Next, try a real language model on a CPU.** [`examples/template.py`](examples/template.py) fine-tunes a
-tiny character model on addition in about 15 seconds. [The guide](examples/README.md) walks through
-copying it for your own question.
-
-```bash
-uv pip install --index-url https://download.pytorch.org/whl/cpu torch numpy
-uv run python -m examples.template --check
-uv run python -m examples.template --seeds 12 --campaign runs/sft
-```
+For fixed texts, run `uv run python -m examples.spelling --run`. For a construction and a separate
+test of how often a generator finds one, run `uv run python -m examples.arrays`. The
+[examples guide](examples/README.md) also shows how to fine-tune a tiny language model on a CPU.
 
 **Starting a research project.** From the research project's root, run the [skill's setup script](skills/gauntlet/scripts/setup.sh)
 with `proof`, `search`, `climb`, `study` or `brief` to copy an editable starter. For example, with a verified
@@ -73,11 +52,11 @@ refuses this repository, which uses SHA-256 commit IDs, so with uv clone first a
 
 | You want to | Use |
 | --- | --- |
-| Check an exact witness or a Lean theorem | [`Proof`](docs/reference.md#proof-exact-checks) |
+| Check an exact witness or a Lean theorem | [`Proof`](docs/reference.md#proof-exact-checks). A failed attempt leaves the claim open. |
 | Search for an object or proof within a budget | [`Climb` with a registered `Proof`](docs/reference.md#search-for-an-exact-result) |
 | Reach the highest metric you can | [`Climb`](#a-climb-raise-a-metric-within-a-budget) |
 | Look for something new in data | [`Campaign.explored` and `finding`](docs/reference.md#explore-findings-that-stay-unconfirmed) |
-| Test one statistical claim | [`Study`](#a-study-is-a-claim-its-checks-and-a-ladder-of-runs) |
+| Compare two methods on fresh data | [`Study`](#a-study-is-a-claim-its-checks-and-a-ladder-of-runs) |
 | Test one question with several ideas or researchers | [`Brief`](#a-brief-the-lead-fixes-the-ends-researchers-invent-the-means) |
 
 They can share a campaign directory, which refuses as held-out data any item that something in it already
@@ -85,12 +64,10 @@ opened, developed on, or explored. An approved brief's campaign takes only its v
 
 ## Which research fits
 
-| Your project | How to use Gauntlet |
-| --- | --- |
-| Training models, where runs vary with the seed | A `Study` with seeds and a ladder of rising compute, as in the quickstart and the template. |
-| A fixed method on fixed data, such as a rule, a count or a lookup applied to inscriptions, sherds or survey records | A `Study` with `Claim(covers="items", expected_item_sd=...)`. Each method scores each split once. Return one score per independent unit in `info["item_scores"]` for a paired t interval across units, as in [`spelling.py`](examples/spelling.py). |
-| An exact claim: a construction, a counterexample or a theorem | A `Proof` with an exhaustive witness checker or Lean. A failed attempt leaves the claim open. |
-| A project with both | Register both before either runs, and report each answer separately. |
+When training varies by seed, use a `Study` with repeated seeds as in the [template](examples/template.py).
+For a fixed rule on a catalogue, use `Claim(covers="items", expected_item_sd=...)`. Score each split once per
+method and return one score per independent unit in `info["item_scores"]`, as in [spelling.py](examples/spelling.py).
+If you also need an exact check, [register both claims before either runs and report separate answers](examples/README.md#one-array-and-a-success-rate).
 
 **The statistics need untouched, independent units.** A `Study` compares two methods by the mean of one
 score, and its verdict speaks for units like the held-out ones. It does not fit:
@@ -105,10 +82,19 @@ score, and its verdict speaks for units like the held-out ones. It does not fit:
   attribution of one object, an estimate with no comparison, a ranking of one shared list, a test that two
   methods are equivalent, or a comparison of several methods at once. Argue these in the paper, with a
   separate prespecified analysis where one exists.
-- **Lean proofs in a project with no Lake manifest**, such as `unsolved-problems`, which builds with its own
-  `LEAN_PATH`. `Proof` checks Lean's default imports, or a prebuilt Lake project with Mathlib and project
-  modules through `Lean(toolchain, project=..., imports=...)`; see
-  [the reference](docs/reference.md#proof-exact-checks).
+
+For Lean, `Proof` supports default imports or a prebuilt Lake project with a manifest. For custom
+`LEAN_PATH` builds, [check externally and record a finding](docs/reference.md#proof-exact-checks).
+
+## Resuming after a handoff
+
+Keep the pinned code, inputs, evidence files and **entire campaign directory**, including each run's
+`ledger.jsonl`. A sheet alone cannot restore a run. `Campaign.verify()` checks the campaign chain and
+attached evidence files. It does not check that every study ledger is present.
+
+Read `campaign.sheet()` for exact checks and findings. For a statistical claim, `study.sheet()` gives
+the plan and `study.review(campaign=...)` shows recorded progress. If a known run is missing, restore
+its original directory before continuing. A brief or climb shows its own progress in `.sheet()`.
 
 ## A climb: raise a metric within a budget
 
@@ -217,8 +203,8 @@ commentary that the page shows even when stale; check-ins live in a separate `ch
   lead must apply it. The metric's own guards, such as the spacing brief's learning guard, are enforced
   and end a variant `KILLED`.
 - **Shared learning lives in the sheet.** `brief.sheet()` lists every variant with its reason, kill rule,
-  effect at each development rung, verdict, and `learned` notes. A fresh agent can start from that page
-  alone. Writing notes is optional, and nothing hands the sheet to anyone.
+  effect at each development rung, verdict, and `learned` notes. Writing notes is optional, and the
+  person or harness must give the next agent access to the record.
 - **The budget covers the whole team.** Before work starts, the runner reserves the rung's declared
   cost up to its seed cap under the campaign lock. A competing variant gets `BriefHoldError` if the
   money is reserved, or `UNAFFORDABLE` if completed charges already leave too little. Resume an
@@ -245,7 +231,8 @@ controls a terminal could pass it.
 
 ## What is unproven and what is missing
 
-**No real model has been tested.** Nobody has yet shown that agents do sounder or broader research
+**The agent comparison is still open.** The [calibration study](examples/calibration/RESULTS.md) trained
+real models and stopped at the first screen. It did not test whether agents do sounder or broader research
 under a Gauntlet brief than under a Markdown plan with the same information. The test is designed in
 [`examples/briefs`](examples/briefs/README.md), with a Markdown twin of each brief, and has not run.
 That test hands each researcher a frozen plan and lets it work alone. A win there would not show that
@@ -294,6 +281,8 @@ that it works.
 
 ## More
 
+- For library development, install `uv` and `just`, then run `just setup` once per clone and `just check`
+  for lint, types and the default tests on your Python version. GitHub also checks Python 3.10 through 3.15.
 - [The guide](examples/README.md): write a study from the template, act on the dry run, read a verdict.
 - [The reference](docs/reference.md): every field, check, and cause of every verdict.
 - [Release checks](docs/releases.md): compare pinned drafts before upgrading a research project.
