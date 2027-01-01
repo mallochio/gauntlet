@@ -17,7 +17,7 @@ Choose the evidence from the question **before seeing results**. Write down what
 
 Before search, call `proof = Proof(name=..., target=..., verifier=..., campaign=...)` and `proof.register()`. Preserve every quantifier, bound and assumption. Change the method freely. A different target or checker needs its own registration under a new name.
 
-For a witness, review the single Python file at `verifier` against the full target. Its `verify(target, candidate)` must treat the submission as data and return literal `True` only when every condition holds. Run a known near miss and a valid control. For Lean, use `verifier=Lean(toolchain)` and submit a module proving `gauntlet_target`. See `docs/reference.md` for the [Lake comparator](https://github.com/leanprover/lean4/blob/v4.35.0/src/lake/Lake/CLI/Help.lean#L403-L499) requirements.
+For a witness, review the single Python file at `verifier` against the full target. Its `verify(target, candidate)` must treat the submission as data and return literal `True` only when every condition holds. Run a known near miss and a valid control. For Lean, use `verifier=Lean(toolchain)` and submit a module proving `gauntlet_target`. For Mathlib or the project's own modules, use `Lean(toolchain, project=<prebuilt Lake project>, imports=(...))` and raise `timeout`; the project needs a `lake-manifest.json` and prebuilt dependencies (for Mathlib, after `lake exe cache get` and `lake build`). See `docs/reference.md` for the [Lake comparator](https://github.com/leanprover/lean4/blob/v4.35.0/src/lake/Lake/CLI/Help.lean#L403-L499) requirements.
 
 Keep the submitted text for replay. Use `proof.check(text)` and `Campaign(path).sheet()` to distinguish `witness_checked` from `lean_checked`. A failed check, timeout or model opinion leaves the claim open. Record partial work as an unconfirmed `Campaign.finding`. For priority, check dated papers and submissions separately, link the closest claim and state the exact difference before ranking or claiming a first.
 
@@ -28,7 +28,7 @@ A `Study` compares two methods by the mean of one score over independent held-ou
 - the whole corpus has already been read, so nothing is left to hold out. Record findings with `Campaign.finding`, which stay unconfirmed, and test them on new material such as newly published texts or a later season;
 - the evidence is a few hand-picked cases, or rows that are copies or parts of one object. Score each object or family as one unit; `study.check()` says how many units the claim needs;
 - the claim is a reading, a date or attribution of one object, an estimate with no comparison, a ranking of one shared list, an equivalence, or a comparison of several methods at once;
-- a Lean proof needs Mathlib or project modules. `Lean` accepts only modules that ship with Lean (`Init`, `Std`, `Lean`); a submission importing Mathlib ends `REJECTED`, which leaves the claim open. Check it with the project's own pinned build and `#print axioms`, and record the result as a finding with its evidence.
+- a Lean proof lives in a project with no Lake manifest, such as `unsolved-problems`, which builds with its own `LEAN_PATH`. `Lean` checks default imports, or a prebuilt Lake project with Mathlib or project modules through `project=` and `imports=`; Gauntlet does not build or download Mathlib, and importing all of Mathlib is slow and memory-heavy. For anything outside that, check with the project's own pinned build and `#print axioms`, and record the result as a finding with its evidence.
 
 ## Install from a pinned clone
 

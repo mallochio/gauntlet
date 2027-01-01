@@ -97,7 +97,9 @@ score, and its verdict speaks for units like the held-out ones. It does not fit:
   attribution of one object, an estimate with no comparison, a ranking of one shared list, a test that two
   methods are equivalent, or a comparison of several methods at once. Argue these in the paper, with a
   separate prespecified analysis where one exists.
-- **Lean proofs that import Mathlib or project modules.** `Proof` checks Lean's default imports only; see
+- **Lean proofs in a project with no Lake manifest**, such as `unsolved-problems`, which builds with its own
+  `LEAN_PATH`. `Proof` checks Lean's default imports, or a prebuilt Lake project with Mathlib and project
+  modules through `Lean(toolchain, project=..., imports=...)`; see
   [the reference](docs/reference.md#proof-exact-checks).
 
 ## A climb: raise a metric within a budget
@@ -256,8 +258,8 @@ Gauntlet is the better way for a person to work interactively with an agent.
   no multi-arm design and no equivalence test.
 - The three example briefs are drafts. Their claim numbers are guesses until a CPU pilot measures them.
 - On Windows the folder and campaign locks are skipped, so run one process per campaign.
-- A Lean `Proof` accepts only Lean's default imports, so a proof that needs Mathlib is checked outside
-  Gauntlet and recorded as an unconfirmed finding.
+- A Lean `Proof` with Mathlib needs a prebuilt Lake project; Gauntlet does not build or download Mathlib,
+  and a project with no Lake manifest is checked outside Gauntlet and recorded as an unconfirmed finding.
 - [The guide's limits](examples/README.md#limits) and [the reference](docs/reference.md#known-limits) list the
   rest.
 
