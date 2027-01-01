@@ -93,18 +93,20 @@ class Proof:
         try:
             with TemporaryDirectory(dir=base) as directory:
                 if isinstance(self.verifier, Lean):
-                    outcome = self.verifier._check(Path(directory), self.target, candidate, self.timeout)
+                    outcome, reason = self.verifier._check(Path(directory), self.target, candidate, self.timeout)
                 else:
                     digest = entry["payload"]["verifier"]["sha256"]
-                    outcome = self._witness(Path(directory), Path(self.verifier), digest, candidate)
+                    outcome, reason = self._witness(Path(directory), Path(self.verifier), digest, candidate), ""
         except subprocess.TimeoutExpired:
-            outcome = ProofOutcome.TIMEOUT
+            outcome, reason = ProofOutcome.TIMEOUT, "timed out"
         except OSError:
-            outcome = ProofOutcome.ERROR
+            outcome, reason = ProofOutcome.ERROR, "could not start"
         with campaign._record() as record:
             if self._registration(record, settings=settings)["hash"] != entry["hash"]:
                 raise SpecChangedError("proof registration changed during verification")
             attempt = {"proof": entry["hash"], "candidate_sha256": hashlib.sha256(candidate.encode()).hexdigest()}
+            if reason:
+                attempt["reason"] = reason
             record.append("proof_check", {**attempt, "outcome": outcome.value})
         return outcome
 

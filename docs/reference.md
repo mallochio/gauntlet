@@ -73,7 +73,8 @@ needed by either side, compiles the challenge and solution with `lean` inside bu
 so it cannot change the user's Mathlib or project files; the comparator compares the target statement's
 whole dependency closure, checks the permitted axioms and replays the proof in the kernel. Registration
 pins the project path, lakefile and manifest hashes, the content hash of the prebuilt `.olean` and `.lean`
-files, `imports`, the toolchain and bubblewrap; changing any of them raises `SpecChangedError`.
+files, the project's own `.lean` modules, `imports`, the toolchain and bubblewrap; changing any of them
+raises `SpecChangedError`.
 
 Gauntlet does not build Mathlib or download its cache, and plain `Lean(toolchain)` has no dependency on
 Mathlib. The project must already be prebuilt, and the check needs enough memory and time: in a 4-CPU,
@@ -101,7 +102,7 @@ Run `uv run pytest tests/core/test_proof.py tests/core/test_lean_project.py -m e
 tampering tests.
 
 **Evidence.** Each `proof_check` links the registration hash, SHA-256 of the UTF-8 submission and outcome.
-Keep the text separately to replay it. `REJECTED`, `ERROR` and `TIMEOUT` (default limit 30 seconds) leave the
+For Lean it also records the comparator's rejection reason when there is one. Keep the text separately to replay it. `REJECTED`, `ERROR` and `TIMEOUT` (default limit 30 seconds) leave the
 claim open. Missing tools or files can raise before a check starts. No outcome establishes priority. Check
 earlier dated submissions and publications separately. A `finding` stays unconfirmed.
 
