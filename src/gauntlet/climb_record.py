@@ -156,13 +156,14 @@ def is_plain(candidate: Any) -> bool:
 
 
 def score_seed(climb: Any, arm: Any, label: str, seed: int) -> dict[str, Any]:
-    """Keep each evaluator result, including diagnostics from an unusable score."""
+    """Use unclustered rung metadata for odd splits. Climb schedules its own seeds independently."""
     if climb.proof is not None:
         split = Split("target", (climb.proof.target,))
     else:
         split = climb.splits.dev if label == "climb" else climb.splits.held_out
     role = "screen" if label == "climb" else "confirm"
-    rung = Rung(label, 1.0, max(2, split.size), 2, 1.0, role)
+    examples = max(2, split.size)
+    rung = Rung(label, 1.0, examples, examples if examples % 2 else 2, 1.0, role)
     where = f"arm {arm.name}, seed {seed}"
     run: dict[str, Any] = {"seed": seed, "score": None, "problem": ""}
     try:

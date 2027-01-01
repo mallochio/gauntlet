@@ -40,6 +40,23 @@ def test_plain_items_split_repeatably_with_related_rows_on_one_side(tmp_path: Pa
         assert len(used[0]["payload"]["items"]) == first.splits.dev.size
 
 
+def test_odd_splits_keep_every_item_and_use_only_the_planned_runs(tmp_path: Path) -> None:
+    calls = []
+
+    def score(candidate: dict[str, int], context: RunContext) -> dict[str, float]:
+        calls.append((context.rung.examples, context.split.items, context.seed))
+        return {"score": candidate.get("value", 0) * context.rung.examples}
+
+    climb = Climb(score=score, items=range(12), budget=6, final_seeds=2, campaign=tmp_path)
+    dev, held = climb.splits.dev.items, climb.splits.held_out.items
+    assert sorted(dev + held) == list(range(12))
+    assert climb.attempt(Arm("better", {"value": 1}), reason="score every item").score == 9
+    assert calls == [(9, dev, 0)] * 2
+    result = climb.finish()
+    assert result is not None and result.gain == 3
+    assert calls[2:] == [(3, held, 1)] * 2 + [(3, held, 2)] * 2
+
+
 def test_items_explored_or_used_in_the_campaign_are_not_held_out(tmp_path: Path) -> None:
     items = _items(5, 2)
     root = tmp_path / "campaign"

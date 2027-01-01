@@ -716,7 +716,9 @@ start=None, campaign=None, direction="higher", seeds=1, margin=0.0, final_seeds=
 harness=(), open_files=(), goal="")` tries changes one after another. All arguments are keywords. Give
 `items=` or `splits=`, not both. `score(candidate, context)` has the same form as a Study's evaluator.
 `context.rung.label` is `"climb"` for a try and `"final"` for the held-out comparison,
-`context.rung.examples` is the split's size, and `context.rung.seeds` has no meaning. `harness` lists extra
+and each seed scores the full split, even when its size is odd. Use `context.split.size` for the item
+count: `context.rung.examples` has a minimum of two even for a single item. `context.rung.seeds` does
+not control the number of runs. `harness` lists extra
 files to hash, such as data or config files, like a Study's `harness=`. `open_files` names existing files,
 such as a training script, whose in-place edits are refused mid-climb; to try a new version, put it in a new
 file and name that file and its SHA-256 in the candidate. The list is frozen with the other settings.
