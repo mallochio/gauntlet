@@ -200,7 +200,7 @@ class Campaign:
         if evidence and evidence_file is not None:
             raise ValueError("give evidence or evidence_file, not both")
         with self._record() as record:
-            note = {"text": text, "evidence": evidence, "at": timestamp(), **attachment(record, evidence_file)}
+            note = {"text": text, "evidence": evidence, "at": timestamp(), **attachment(record.path, evidence_file)}
             if corrects is not None:
                 if corrects not in current_findings(record):
                     raise ValueError("corrects must name a current finding in this campaign")

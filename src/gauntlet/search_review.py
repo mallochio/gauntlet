@@ -27,6 +27,18 @@ def _checks(record: Ledger, registration: str, event: str) -> list[dict[str, Any
     return [entry["payload"] for entry in record.events(event) if entry["payload"]["proof"] == registration]
 
 
+def _source(attempt: dict[str, Any]) -> str:
+    """Credit only the snapshot taken at scoring, never the label or today's file."""
+    if not attempt.get("climb"):
+        return "No try cited"
+    trial = f"{attempt['climb']} / {attempt['try_name']}"
+    if attempt.get("matched_output"):
+        return f"Matches {attempt['matched_output']} as scored by {trial} (seed {attempt['output_seed']})"
+    if attempt.get("output_mismatch"):
+        return f"Differs from the recorded output of {trial}"
+    return f"Cited try: {trial} (no output digest)"
+
+
 def _next_check(climb: Any, record: Any, campaign: Ledger | None) -> str:
     """Give precedence to checker failures and actual evidence over the heuristic score."""
     plans = campaign.events("proof") if campaign else []
@@ -41,9 +53,10 @@ def _next_check(climb: Any, record: Any, campaign: Ledger | None) -> str:
     attempts = _checks(campaign, plan["hash"], "proof_check")
     accepted = next((a for a in attempts if ProofOutcome(a["outcome"])), None)
     if accepted:
-        label = accepted.get("label") or accepted["candidate_sha256"][:12]
-        return f"The checker accepted {label}. Report that submission with the registered claim."
-    checked = {a["try_name"]: a["outcome"] for a in attempts if a.get("climb") == climb.name}
+        other = " The submission cites another climb." if accepted.get("climb", climb.name) != climb.name else ""
+        return f"The checker accepted submission {accepted['candidate_sha256'][:12]}… for this claim.{other} {_source(accepted)}."
+    linked = (a for a in attempts if a.get("climb") == climb.name and not a.get("output_mismatch"))
+    checked = {a["try_name"]: a["outcome"] for a in linked}
     for trial in record.tries:
         if trial.score is None or checked.get(trial.name) == ProofOutcome.REJECTED:
             continue
@@ -68,19 +81,23 @@ def exact_summary(climb: Any, record: Any, campaign: Ledger | None) -> tuple[str
 
 def check_text(attempt: dict[str, Any], *, html: bool) -> str:
     """Identify the submission, its origin, its outcome and any diagnostic."""
-    title = ": ".join(attempt[key] for key in ("try_name", "label") if attempt.get(key))
-    if attempt.get("climb"):
-        title = f"{attempt['climb']} / {title}"
+    digest = attempt["candidate_sha256"][:12] + "…"
+    label = attempt.get("label")
     outcome: str = attempt["outcome"]
     if html:
         outcome = {"witness_checked": "witness accepted", "lean_checked": "Lean proof accepted"}.get(outcome, outcome)
     if "expected" in attempt:
+        parts = [label, digest]
         if attempt["expected"] == attempt["outcome"]:
             outcome += " as expected"
         else:
             outcome += f" (MISMATCH, expected: {attempt['expected']})"
-    details = [attempt.get("purpose"), attempt.get("reason"), attempt["candidate_sha256"][:12] + "…"]
-    return " · ".join(part for part in [title, outcome, *details] if part)
+        parts.append(outcome)
+    else:
+        parts = [digest, outcome, _source(attempt)]
+        if label and label != attempt.get("matched_output"):
+            parts.append(f"Unverified label: {label}")
+    return " · ".join(part for part in [*parts, attempt.get("purpose"), attempt.get("reason")] if part)
 
 
 def proof_lines(record: Ledger, name: str | None = None, *, html: bool = False) -> list[str]:

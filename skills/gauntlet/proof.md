@@ -4,6 +4,8 @@ For a witness, replace the example `proof` and `controls` in `check.py` and the 
 
 Choose a near miss and a known good example distinct from the submission. Save the actual submission as UTF-8 text. Run `.venv/bin/python check.py submission.txt` to register the target, check both controls, then check that file. Without a file it registers and tests only the controls. Run that before search. A changed checker or target needs a new proof name. A control mismatch calls the checker into question. Controls never count as submissions.
 
+For file credit in an exact climb, have the scorer save a file under the campaign and return its campaign-relative path in `info["result"]`. Give concurrent runs distinct files. Pass `path.read_bytes().decode("utf-8")` to `proof.check` with `try_name=`. Gauntlet compares the full submission digest with the one saved when scoring. Old records without output digests still show what passed, but cannot establish a file match.
+
 Keep the original bytes for replay. A label is descriptive, not a verified file link. `Campaign(proof.campaign).sheet()` distinguishes `witness_checked` from `lean_checked`. Rejection, timeout or an error leaves the claim open. Record partial progress as an unconfirmed finding. Check dated papers and submissions separately before claiming priority.
 
 ## Lean

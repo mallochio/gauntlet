@@ -42,7 +42,7 @@ def record_case(record: Ledger, case: str, job_id: str, outcome: str, file: str 
     job = next((s for s in spends if s["job_id"] == job_id.strip()), None)
     if not job:
         raise ValueError("record_spend for this job_id in the campaign's default spend log first")
-    attempt = {"case": case, "outcome": outcome, **job, **attachment(record, file)}
+    attempt = {"case": case, "outcome": outcome, **job, **attachment(record.path, file)}
     for entry in record.events("case_attempt"):
         saved = entry["payload"]
         if saved["job_id"] == job["job_id"]:

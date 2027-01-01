@@ -1,5 +1,6 @@
 """Exact searches use real attempts, not placeholder data or statistical verdicts."""
 
+import hashlib
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -56,12 +57,59 @@ def test_only_an_accepted_submission_settles_the_registered_goal(tmp_path: Path)
     assert not proof.check(NEAR_MISS, label="first result", try_name="full")
     assert "missed the exact goal" in climb.review()
     assert proof.check(VALID, label="best/array.txt", try_name="full")
-    assert "checker accepted best/array.txt" in climb.review()
+    assert "Unverified label: best/array.txt" in climb.review()
     ledger = Ledger.open(tmp_path / "campaign.jsonl")
     assert ledger.events("proof_check")[1]["payload"]["try_hash"] == ledger.events("climb_try")[1]["hash"]
-    assert "full: best/array.txt" in Campaign(tmp_path).sheet()
+    assert "Cited try: climb / full" in Campaign(tmp_path).sheet()
     proof.control(VALID, label="incorrect expectation", expected=ProofOutcome.REJECTED)
     assert "MISMATCH" in climb.review() and "Review the checker" in climb.review()
+
+
+def test_accepted_text_cannot_credit_a_rejected_file_with_the_same_label(tmp_path: Path) -> None:
+    file = tmp_path / "best.txt"
+
+    def save_miss(candidate, context):
+        file.write_bytes(NEAR_MISS.encode())
+        return EvaluationResult(metrics={"score": 1}, info={"result": file.name})
+
+    proof = construction(tmp_path)
+    proof.register()
+    climb = Climb(name="pairs", score=save_miss, proof=proof, target_score=1, budget=1)
+    climb.attempt(Arm("repair", {}), reason="cover missing pairs")
+    campaign = Campaign(tmp_path)
+    campaign.finding("Saved the first result", evidence_file=file.name)
+    assert proof.check(file.read_text(), label=file.name, try_name="repair") is ProofOutcome.REJECTED
+    assert proof.check(VALID, label=file.name, try_name="repair") is ProofOutcome.WITNESS_CHECKED
+    campaign.verify()
+    original = campaign.path.read_bytes()
+    accepted = hashlib.sha256(VALID.encode()).hexdigest()[:12]
+    rejected = hashlib.sha256(NEAR_MISS.encode()).hexdigest()[:12]
+    other = replace(climb, name="independent")
+    for report in (climb.review(), climb.sheet(), other.review(), other.sheet(), campaign.sheet()):
+        assert "checker accepted best.txt" not in report
+        assert f"{rejected}… · rejected · Matches best.txt as scored by pairs / repair" in report
+        assert "Differs from the recorded output of pairs / repair · Unverified label: best.txt" in report
+    for report in (climb.review(), climb.sheet(), other.review(), other.sheet()):
+        assert f"accepted submission {accepted}…" in report
+    assert "another climb" in other.review() and "another climb" not in climb.review()
+    assert campaign.path.read_bytes() == original
+
+
+def test_output_credit_uses_each_seeds_original_bytes_not_the_label_or_current_file(tmp_path: Path) -> None:
+    def save(candidate, context):
+        text = VALID if context.seed == 0 else NEAR_MISS
+        (tmp_path / "array.txt").write_bytes(text.encode())
+        return EvaluationResult(metrics={"score": 1}, info={"result": "array.txt"})
+
+    proof = construction(tmp_path)
+    proof.register()
+    climb = Climb(name="pairs", score=save, proof=proof, target_score=1, seeds=2, budget=2)
+    climb.attempt(Arm("draw", {}), reason="sample two arrays")
+    assert (tmp_path / "array.txt").read_bytes() == NEAR_MISS.encode()
+    assert proof.check(VALID, label="other.txt", try_name="draw")
+    assert "Matches array.txt as scored by pairs / draw (seed 0)" in climb.review()
+    assert "Unverified label: other.txt" in climb.sheet()
+    assert "Matches other.txt" not in Campaign(tmp_path).sheet()
 
 
 def test_an_unchecked_tie_survives_rejection_of_the_first_try(tmp_path: Path) -> None:

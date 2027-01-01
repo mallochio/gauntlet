@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from gauntlet.brief_rules import sha
 from gauntlet.campaign import Campaign
+from gauntlet.evidence import scored_output
 from gauntlet.item_use import notes
 from gauntlet.ledger import Ledger
 from gauntlet.ledger_parse import _Record
@@ -76,10 +77,8 @@ class ClimbRecord:
     def read(cls, record: Ledger, climb: str) -> ClimbRecord:
         """Read one climb's entries from the campaign record, reading only entries added since the last call.
 
-        What was found is kept per file and climb only while the record still holds, at the same place, the entry
-        it last read; each hash covers the one before it, so the earlier entries are then the same ones, as in
-        ``record_index.index``. Any other record is read from the start. Every read shares the payloads it hands out,
-        so they refuse changes.
+        Reuse immutable payloads only when the last cached entry still has the same position and hash.
+        As in ``record_index.index``, the hash chain covers all earlier entries, including saved output digests.
         """
         entries = record.entries
         key = (str(record.path), climb)
@@ -174,6 +173,8 @@ def score_seed(climb: Any, arm: Any, label: str, seed: int) -> dict[str, Any]:
             run["problem"] = f"{where}: {problem}"
         else:
             run["score"] = float(result.metrics[climb.metric])
+            if climb.proof is not None:
+                run.update(scored_output(Campaign(climb.campaign).path, run["info"]))
     except Exception as exc:
         run["problem"] = f"{where}: {type(exc).__name__}: {shown(exc, str)}"
     return run

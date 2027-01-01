@@ -108,8 +108,18 @@ earlier dated submissions and publications separately. A `finding` stays unconfi
 
 Use `proof.check(text, label="best.txt", try_name="repair", reason="check the final array")` to
 identify a submission. All three keywords are optional. The try must have a score in this campaign;
-add `climb="pairs"` if its name is ambiguous. The link records which try you attribute the submission
-to. Keep the file: Gauntlet hashes the submitted text but cannot infer which file your scorer wrote.
+add `climb="pairs"` if its name is ambiguous. The checker accepts the submitted text. A label is only
+a note, and the cited try need not have produced that text. Reviews identify submissions by a prefix
+of their SHA-256 and show the cited climb, even when another climb shares the claim.
+
+For an exact climb, save a regular file under the campaign and return its relative path in
+`info["result"]`, for example `"outputs/seed-0.txt"`. Use distinct paths for concurrent runs.
+Gauntlet hashes the file when that seed returns. Only a full digest match with the cited try's
+recorded output earns file credit. Submit `path.read_bytes().decode("utf-8")` to preserve line endings.
+This compares the bytes at scoring time, not the present file. Pin a finding separately with
+`evidence_file=` to detect later edits. Missing, outside or unreadable files get no credit.
+Old checks keep their outcomes and hashes. Rendering them never infers a match from a label, a later
+attachment or today's files, and requires no migration. Regenerate previously exported reviews.
 
 Test the checker separately with `proof.control(text, label="one pair missing", expected=ProofOutcome.REJECTED)`.
 For a known success, expect `ProofOutcome.WITNESS_CHECKED` or `ProofOutcome.LEAN_CHECKED` as appropriate.

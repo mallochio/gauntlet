@@ -111,7 +111,7 @@ class Proof:
             entry = self._registration(record, settings=settings)
             attempt.update(proof=entry["hash"], candidate_sha256=hashlib.sha256(candidate.encode()).hexdigest())
             if try_name:
-                attempt.update(self._origin(record, try_name, climb))
+                attempt.update(self._origin(record, try_name, climb, attempt["candidate_sha256"]))
             if "expected" in attempt:
                 _register_control(record, attempt)
             note_split(record, self.name, EXPLORED, Split("candidate", (candidate,)))
@@ -125,8 +125,8 @@ class Proof:
             record.append(event, {**attempt, "outcome": outcome.value})
         return outcome
 
-    def _origin(self, record: Ledger, name: str, climb: str) -> dict[str, Any]:
-        """Reject a dangling, ambiguous or unrelated try reference."""
+    def _origin(self, record: Ledger, name: str, climb: str, digest: str) -> dict[str, Any]:
+        """Keep the cited try separate from any output whose recorded bytes actually match."""
         plans = {e["payload"]["climb"]: e["payload"]["settings"] for e in record.events("climb")}
         matches = [
             e
@@ -138,7 +138,13 @@ class Proof:
         ]
         if len(matches) != 1:
             raise ValueError("try_name must identify one scored try for this proof; specify climb if ambiguous")
-        return {"climb": matches[0]["payload"]["climb"], "try_name": name, "try_hash": matches[0]["hash"]}
+        trial = matches[0]["payload"]
+        origin = {"climb": trial["climb"], "try_name": name, "try_hash": matches[0]["hash"]}
+        outputs = [run for run in trial.get("results", ()) if "output" in run]
+        for run in outputs:
+            if run["output"]["evidence_sha256"] == digest:
+                return {**origin, "matched_output": run["output"]["evidence_file"], "output_seed": run["seed"]}
+        return {**origin, "output_mismatch": True} if outputs else origin
 
     def _verify(self, entry: dict[str, Any], candidate: str) -> tuple[ProofOutcome, str]:
         """Run the same bounded check for a control or a submission."""

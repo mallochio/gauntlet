@@ -8,7 +8,7 @@ description: "Guides work with Gauntlet in any research field: checking exact wi
 Before seeing results, write down what would settle the question. Ask the person only what the project cannot tell you. Pick one starter and read its guide in this skill:
 
 - `proof` checks a specific witness or Lean proof. Read `proof.md`.
-- `search` scores tries toward an exact result. Read `proof.md` and `climb.md`. A score never settles a proof.
+- `search` scores tries toward an exact result. Read `proof.md` and `climb.md`. A score never settles a proof. Only matching bytes link a submission to a saved output.
 - `climb` improves a metric on data within a budget. Read `climb.md`.
 - `study` tests whether one method beats another on fresh cases. Read `study.md`.
 - `brief` lets researchers try competing ideas under one approved plan. Read `brief.md`.
