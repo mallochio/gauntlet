@@ -7,8 +7,10 @@ the record is not written again. Items match by content: an item with the same i
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
+from gauntlet.evidence import reference
 from gauntlet.fingerprint import canonical_json
 from gauntlet.ledger import Ledger
 from gauntlet.preflight.core import _kept, held_out_content_digest, item_hashes
@@ -18,6 +20,21 @@ DEVELOPMENT = "ran on as development data"
 HELD_OUT = "opened as held-out data"
 EXPLORED = "explored"
 _INHERITED = ("opening", "opening_started", "explored", "finding")
+
+
+def timestamp() -> str:
+    """Date a new observation without inventing dates for earlier records."""
+    return datetime.now(timezone.utc).isoformat()
+
+
+def current_findings(record: Ledger) -> dict[str, dict[str, Any]]:
+    """Return the current version of each finding by its campaign record hash."""
+    current: dict[str, dict[str, Any]] = {}
+    for entry in record.events("finding"):
+        note = entry["payload"]
+        current.pop(note.get("corrects", ""), None)
+        current[entry["hash"]] = {**note, "evidence": reference(note)}
+    return current
 
 
 def note_items(record: Ledger, by: str, use: str, hashes: list[str] | None) -> None:
@@ -62,6 +79,26 @@ def reuse_problem(record: Ledger, by: str, held_out: Any, *, opened: bool) -> st
     return None
 
 
+def run_problem(record: Ledger, run: str, held_out: Any, ledger: Ledger) -> str | None:
+    """Return why the campaign refuses this run directory, or ``None``."""
+    held = {entry["hash"] for entry in ledger.entries}
+    found = index(record)
+    for head in found.openings.get(run, ()):
+        if head not in held:
+            return (
+                f"the ledger no longer holds the held-out opening the campaign recorded ({head[:12]}); "
+                "it was cut back, deleted, or replaced"
+            )
+    for event, head in found.records.get(run, ()):
+        if head not in held:
+            kind = "verdict" if event == "verdict" else "held-out run"
+            return (
+                f"the ledger no longer holds a {kind} the campaign recorded ({head[:12]}); "
+                "it was cut back, deleted, or replaced"
+            )
+    return reuse_problem(record, run, held_out, opened=ledger.sealed_open_count() > 0)
+
+
 def _inherited_label(value: Any, origin: str) -> str:
     """Return a copied run or by label that names its campaign, so it never matches a local run."""
     return f"{value} (inherited from {origin})"
@@ -73,6 +110,9 @@ def _inherited_payload(event: str, payload: dict[str, Any], origin: str) -> dict
         payload["run"] = _inherited_label(payload.get("run", ""), origin)
     elif event == "explored":
         payload["by"] = _inherited_label(payload.get("by", ""), origin)
+    elif event == "finding" and "evidence_file" in payload:
+        payload["evidence"] = f"{origin}/{reference(payload)}"
+        del payload["evidence_file"], payload["evidence_sha256"]
     return payload
 
 
@@ -86,8 +126,11 @@ def inherit(record: Ledger, sources: list[Ledger]) -> None:
     }
     for source in sources:
         origin = source.path.parent.name
+        active = current_findings(source) if source is sources[0] else {}
         for entry in source.events():
             event, payload = entry["event"], dict(entry["payload"])
+            if event == "finding" and entry["hash"] not in active:
+                continue
             if event == "items":
                 fresh = [item for item in payload.get("items", []) if item not in seen_items]
                 if fresh:
@@ -105,14 +148,21 @@ def inherit(record: Ledger, sources: list[Ledger]) -> None:
 def notes(record: Ledger) -> list[str]:
     """Return the sheet's lines for explored items and unconfirmed findings; none when nothing was noted."""
     explored = [entry["payload"] for entry in record.events("explored")]
-    findings = [entry["payload"] for entry in record.events("finding")]
+    findings = current_findings(record).values()
     lines: list[str] = []
     if findings:
         lines += ["## Findings, all unconfirmed", ""]
         for finding in findings:
             evidence = f" Evidence: {finding['evidence']}." if finding["evidence"] else ""
-            lines.append(f"- {finding['text'].rstrip('.')}.{evidence}")
-        lines += ["", "To confirm one, run a Study on held-out items nothing here has used.", ""]
+            prefix = "Correction: " if finding.get("corrects") else ""
+            lines.append(f"- {prefix}{finding['text'].rstrip('.')}.{evidence}")
+        lines += ["", "Check an exact claim with a Proof. Test a statistical effect with a Study on fresh items.", ""]
+    if record.has("probe"):
+        lines += ["## Unscored probes", ""]
+        for entry in record.events("probe"):
+            probe = entry["payload"]
+            lines.append(f"- `{probe['command']}` ({probe['seconds']:g} seconds): {probe['result']}")
+        lines.append("")
     if explored:
         lines += ["## Explored items, refused as held-out data", ""]
         lines += [f"- {entry['by']}: {entry['count']} item{'s' * (entry['count'] != 1)}" for entry in explored]

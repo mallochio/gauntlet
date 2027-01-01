@@ -106,6 +106,16 @@ For Lean it also records the comparator's rejection reason when there is one. Ke
 claim open. Missing tools or files can raise before a check starts. No outcome establishes priority. Check
 earlier dated submissions and publications separately. A `finding` stays unconfirmed.
 
+Use `proof.check(text, label="best.txt", try_name="repair", reason="check the final array")` to
+identify a submission. All three keywords are optional. The try must have a score in this campaign;
+add `climb="pairs"` if its name is ambiguous. The link records which try you attribute the submission
+to. Keep the file: Gauntlet hashes the submitted text but cannot infer which file your scorer wrote.
+
+Test the checker separately with `proof.control(text, label="one pair missing", expected=ProofOutcome.REJECTED)`.
+For a known success, expect `ProofOutcome.WITNESS_CHECKED` or `ProofOutcome.LEAN_CHECKED` as appropriate.
+The label fixes the input hash and expectation before the check runs. The method returns the actual outcome.
+A mismatch flags the checker for review. Controls never count as submissions.
+
 For [mixed questions](../examples/arrays.py), register the `Study` in its own run directory under the same
 campaign before either check. Proofs never open the held-out split or write a statistical verdict. The
 campaign treats target and submission strings as explored items. Register any underlying datasets you
@@ -518,10 +528,28 @@ print(campaign.sheet())                         # findings, all unconfirmed, and
 ```
 
 Pass `explored` the same objects a `Split` would hold. An id does not match a row that contains it, so
-mixing the two forms hides an overlap. `finding` takes free text; nothing checks it. To confirm a finding,
+mixing the two forms hides an overlap. Check an exact claim with a `Proof`. To test a statistical finding,
 run a `Study` in the same campaign on held-out items nothing there has used. `brief.sheet()` shows the same
 notes when a brief's campaign has any. Gauntlet cannot see data read outside it, so an exploration nobody
 records is not refused.
+
+`campaign.probe("search --short", seconds=8, result="two gaps")` records an unscored test without running
+the command or spending a try. Findings, probes and `brief.learned` notes carry UTC timestamps.
+Save `old = campaign.finding(text)` and use `campaign.finding(revision, corrects=old)` to replace the
+current version on reports. The original stays in the ledger. A correction returns its own hash.
+
+Use `evidence_file="best.txt"` instead of the free-text `evidence=` to pin a regular file under the
+campaign directory. `campaign.verify()` checks its SHA-256, including superseded notes and files in the
+original directories of continued campaigns. Missing or changed bytes fail verification. This checks
+the bytes, not the claim. Free-text references remain unchecked.
+
+For a fixed set of cases, call `campaign.plan_cases(["base", "step"])` before recording attempts.
+After `campaign.record_spend("job-1", dollars=0, seconds=15, source="timer")` in the default log, call
+`campaign.record_case("base", job_id="job-1", outcome="timed_out", evidence_file="job-1.log")`.
+Evidence is optional. Outcomes are `completed`, `timed_out`, `failed`, `witness` and `needs_check`.
+Use a fresh job ID for each retry. `campaign.sheet()` counts the last outcome per case and shows all
+linked attempts and costs. A timeout leaves the case open. No case label substitutes for a check.
+The ordered plan is frozen within this campaign. A continuation can choose a new plan.
 
 ### Register without running
 
@@ -568,7 +596,9 @@ study ledger, and the latest `CheckIn`; it reads real variants, rungs, verdicts,
 openings, and cost units. Recorded job dollars and duration come from `Campaign.record_spend` and are
 shown with their sources, separate from cost units; otherwise the page says they are not recorded.
 Pass `previous=` for a semantic diff of two drafts, `check_result=` for a dry-run report, and
-`campaign=` or `run_dir=` for a plain Study. A Climb page is written for a person who has never used
+`campaign=` or `run_dir=` for a plain Study. A Climb page shows current findings, probes, checks and
+time per try. For an [exact search](#search-for-an-exact-result), it asks about the checker or search
+budget. With data splits, the page is written for a person who has never used
 Gauntlet: the goal, the one decision needed directly under the bottom line, what was tried, the best
 result so far on practice data, whether it held up on unseen data, and the cost, with hashes and
 internal settings under Technical details. It says the best practice score looks better than it really
@@ -652,8 +682,37 @@ built without a brief keeps its spec hash, since `variant` enters the hash only 
 
 ## `Climb`: raise a metric within a budget
 
+### Search for an exact result
+
+Register the exact claim first. Give `Climb` a `proof` and finite `target_score` instead of data.
+For example, with a scorer that counts missing pairs and saves the best array:
+
+```python
+from gauntlet import Arm, Climb
+
+proof.register()
+climb = Climb(name="pairs", proof=proof, score=count_gaps, target_score=0, direction="lower", budget=12)
+trial = climb.attempt(Arm("repair", {"rows": 4}), reason="fill missing pairs first")
+if trial.score == 0:
+    proof.check(trial.results[0]["info"]["text"], label="best array", try_name=trial.name)
+print(climb.sheet())
+```
+
+The climb shares the proof's campaign. The scorer receives the registered target as the sole item in
+`context.split.items`. There is no automatic starting run, final reserve or `finish()` step. Supply a
+real `start` if useful. Reaching or passing the target prompts a check. Only a successful submission
+settles the claim. At the limit, decide whether to stop, change method or extend with a new named climb.
+
+Both kinds of climb save `trial.results` in seed order, with each run's `seed`, `score`, `problem`,
+`metrics` and `info` when available. Return `conclusion`, `result` (such as the output path) or `cost`
+in `EvaluationResult.info` to show them on the review page. Final comparisons also record each run.
+Older tries without saved results return an empty tuple. Wall times live in `checkins.jsonl` beside
+the campaign, linked by try hash so timing differences do not change the scoring record.
+
+### Compare on held-out data
+
 `Climb(score, budget, items=None, group_key=None, splits=None, name="climb", metric="score",
-start=Arm("start", {}), campaign=None, direction="higher", seeds=1, margin=0.0, final_seeds=5, workers=1,
+start=None, campaign=None, direction="higher", seeds=1, margin=0.0, final_seeds=5, workers=1,
 harness=(), open_files=(), goal="")` tries changes one after another. All arguments are keywords. Give
 `items=` or `splits=`, not both. `score(candidate, context)` has the same form as a Study's evaluator.
 `context.rung.label` is `"climb"` for a try and `"final"` for the held-out comparison,
@@ -721,6 +780,12 @@ config files and modules imported only inside `score` are not seen automatically
 file that is also a scoring module or `harness=` file), an edit is refused and the message says they
 share it. A climb recorded by an earlier version without harness hashes stays readable and is not
 retroactively checked. A new `name` starts a new climb with a new budget.
+
+For either kind of climb, lint before the first try. Gauntlet follows literal `#include "file"` paths
+from C/C++ sources in `harness` or `open_files` and from native filenames supplied as a candidate or
+top-level candidate value. It follows existing files relative to each source under the working directory.
+List other inputs explicitly, including headers found through compiler flags, generated files, build
+scripts and data. Even a formatting edit changes frozen bytes. Restore them or use a new climb name.
 
 **Candidates.** Use plain JSON values or functions. `finish` rebuilds a JSON winner from the record; for any
 other candidate, call `attempt` with it first in that process. To try a different training script, put the

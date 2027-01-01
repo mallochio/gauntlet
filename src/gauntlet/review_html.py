@@ -10,7 +10,7 @@ STYLE = """
 :root { color-scheme: light dark; --bg: light-dark(#fff,#161616); --soft: light-dark(#f4f4f3,#222); --text: light-dark(#1c1c1b,#ededec); --muted: light-dark(#62625f,#a5a5a1); --line: light-dark(#dededb,#383836); --accent: light-dark(#1f5fbf,#8ab4f8); --alert: light-dark(#b3261e,#f2a29b); --ok: light-dark(#1d6b3a,#7ccf9b); }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 system-ui, sans-serif; }
-main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; overflow-wrap: anywhere; }
 h1 { font-size: 1.35rem; line-height: 1.25; margin: 0 0 .35rem; text-wrap: balance; }
 h2 { font-size: 1rem; margin: 1.75rem 0 .5rem; }
 h3 { font-size: .9rem; margin: 1rem 0 .35rem; }

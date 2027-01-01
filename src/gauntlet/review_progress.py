@@ -188,24 +188,25 @@ def what_done(
     return lines + dry_run_section(study, check_result)
 
 
-def climb_runs_left(climb: Any, record: Any) -> int:
-    """Return how many more tries the climb's budget allows from its record."""
-    if record.winner is not None:
-        return 0
-    owed = 0 if record.scored(climb.start.name) else climb.seeds
-    return max(0, (climb.budget - climb.reserve - record.spent - owed) // climb.seeds)
-
-
 def _climb_try_facts(begun: dict[str, Any], end: dict[str, Any] | None) -> list[tuple[str, str]]:
     """Return the score, outcome, and change facts for one climb try."""
     facts = [("Change", str(begun.get("change", "")))]
     if end is None:
-        facts += [("Score on practice data", ""), ("Outcome", "running or cut off")]
+        facts.append(("Outcome", "running or cut off"))
     elif end.get("score") is None:
-        facts += [("Score on practice data", ""), ("Outcome", f"crashed: {end.get('problem', '')}")]
+        facts.append(("Outcome", f"crashed: {end.get('problem', '')}"))
     else:
         score = f"{end['score']:.6g}"
-        facts += [("Score on practice data", score), ("Outcome", "kept" if end.get("kept") else "not kept")]
+        facts += [("Score", score), ("Search decision", "kept" if end.get("kept") else "not kept")]
+    if end and end.get("seconds") is not None:
+        seconds = end["seconds"]
+        facts.append(("Scoring time", f"{seconds:.3g} seconds" if seconds >= 1 else f"{seconds * 1000:.3g} ms"))
+    for run in end.get("results", []) if end else []:
+        info = run.get("info")
+        if isinstance(info, dict):
+            for key in ("conclusion", "result", "cost"):
+                if key in info:
+                    facts.append((key.capitalize(), str(info[key])))
     return [(label, value) for label, value in facts if value]
 
 
@@ -272,6 +273,9 @@ def climb_what_done(climb: Any, record: Any) -> list[str]:
     lines = ["<h2>What was tried</h2>"]
     if not record.begun:
         return lines + ['<p class="muted">No tries yet.</p>']
+    if climb.proof:
+        ends = {entry["started"]: entry for entry in record.ended}
+        return lines + [_climb_try_card(item, ends.get(item["seq"])) for item in record.begun]
     return (
         lines
         + _climb_start_section(climb, record)

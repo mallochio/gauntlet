@@ -114,6 +114,7 @@ def test_breadth_holds_scaling_and_only_the_promoted_variant_opens_the_held_out_
     none = brief.variant(Arm("none", {"lift": 0.0, "steps": 5}), reason="a control", kill_if="any gain at screen")
     assert run_study(none).verdict is Verdict.KILLED
     brief.learned(none, "no lift, no gain: the evaluator is not rewarding the arm name")
+    assert Ledger.open(Campaign(tmp_path).path).last("learned")["payload"]["at"].endswith("+00:00")
     with pytest.raises(BriefHoldError, match="promoted variant"):
         run_study(big)
     with pytest.raises(ValueError, match="scale rung passed"):

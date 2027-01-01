@@ -67,6 +67,7 @@ refuses this repository, which uses SHA-256 commit IDs, so with uv clone first a
 | You want to | Use |
 | --- | --- |
 | Check an exact witness or a Lean theorem | [`Proof`](docs/reference.md#proof-exact-checks) |
+| Search for an object or proof within a budget | [`Climb` with a registered `Proof`](docs/reference.md#search-for-an-exact-result) |
 | Reach the highest metric you can | [`Climb`](#a-climb-raise-a-metric-within-a-budget) |
 | Look for something new in data | [`Campaign.explored` and `finding`](docs/reference.md#explore-findings-that-stay-unconfirmed) |
 | Test one statistical claim | [`Study`](#a-study-is-a-claim-its-checks-and-a-ladder-of-runs) |
@@ -116,11 +117,15 @@ climb.finish()        # scores the start and the winner on held-out data, once
 print(climb.sheet())  # every try, its reason, its score, kept or not, and the held-out result
 ```
 
-Each try is scored on development data and kept when it beats the best so far. The best development score
+With a data split, each try is scored on development data and kept when it beats the best so far. The best development score
 is too high, because it was picked for being high, so report only the held-out result. A kept change is not
 evidence that the change works; test it with a `Study`. Run a small one that really trains with
 `uv run python -m examples.climb --run`; [the reference](docs/reference.md#climb-raise-a-metric-within-a-budget)
 has the rules.
+
+For an exact goal, use `Climb(proof=proof, target_score=0, direction="lower", score=count_gaps, budget=12)`
+after `proof.register()`. All 12 runs can go to the search. Even a score of zero needs `proof.check(text, try_name=...)`.
+The review shows the submissions, checker controls, current findings and time per try. A miss leaves the claim open.
 
 ## A study is a claim, its checks, and a ladder of runs
 

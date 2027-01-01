@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -9,8 +10,13 @@ from gauntlet.brief_rules import sha
 from gauntlet.campaign import Campaign
 from gauntlet.climb_record import ClimbRecord
 from gauntlet.harness import harness_files
+from gauntlet.item_split import comparison_splits
 from gauntlet.ledger import Ledger
+from gauntlet.native_files import changed_sources, local_sources
+from gauntlet.ordered_calls import checked_workers
 from gauntlet.preflight.core import file_sha256
+from gauntlet.search_review import timed_tries
+from gauntlet.spec import Claim
 from gauntlet.verdict import ClimbStoppedError, SpecChangedError
 
 if TYPE_CHECKING:
@@ -53,11 +59,39 @@ def layout(climb: Climb) -> tuple[dict[str, tuple[Path, str | None]], set[str], 
             raise ValueError(f"open file {label!r} has the same name as harness file {label} at {files[label][0]}")
         files[label] = (absolute, None)
         open_labels.add(label)
+    for label, source in local_sources(path for path, _ in files.values()).items():
+        files.setdefault(label, (source, None))
     return files, open_labels, shared
 
 
-def validate_harness(climb: Climb) -> None:
-    """Check listed harness and open files when the climb is built, as a Study does."""
+def validate_climb(climb: Climb) -> None:
+    """Validate the common settings and the budget for the selected kind of search."""
+    Claim(metric=climb.metric, direction=climb.direction)
+    checked_workers(climb.workers)
+    for label, value, least in (("seeds", climb.seeds, 1), ("final_seeds", climb.final_seeds, 2)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < least:
+            raise ValueError(f"{label} must be a whole number of at least {least}, got {value!r}")
+    if isinstance(climb.budget, bool) or not isinstance(climb.budget, int):
+        raise ValueError(f"budget must be a whole number of scoring runs, got {climb.budget!r}")
+    if isinstance(climb.margin, bool) or not 0 <= climb.margin < float("inf"):
+        raise ValueError(f"margin must be a finite number of at least 0, got {climb.margin!r}")
+    if climb.proof is not None:
+        target = climb.target_score
+        if type(target) not in (int, float) or target is None or not math.isfinite(target):
+            raise ValueError("an exact climb needs a finite target_score")
+        if any(value is not None for value in (climb.items, climb.splits, climb.group_key)):
+            raise ValueError("use proof and target_score instead of items, splits or group_key")
+        if Path(climb.campaign).resolve() != Path(climb.proof.campaign).resolve():
+            raise ValueError("the proof and climb must share a campaign")
+        if climb.budget < climb.seeds * (1 + int(climb.start is not None)):
+            raise ValueError("budget must cover the starting point if supplied and at least one try")
+    else:
+        object.__setattr__(climb, "splits", comparison_splits(climb))
+        least = 2 * climb.seeds + climb.reserve
+        if climb.budget < least:
+            raise ValueError(
+                f"budget {climb.budget} is too small: scoring the start and one try takes {2 * climb.seeds} runs and finish() takes {climb.reserve}, so it must be at least {least}"
+            )
     layout(climb)
 
 
@@ -86,17 +120,21 @@ def current_harness(climb: Climb) -> dict[str, str | None]:
 
 def climb_settings(climb: Climb, *, strict: bool = True) -> dict[str, Any]:
     """Return a hash of each setting the first attempt freezes, and the frozen harness layout."""
-    settings = {
+    settings: dict[str, Any] = {
         "metric": climb.metric,
         "direction": climb.direction,
         "score": climb.score,
-        "splits": [climb.splits.dev.fingerprint, climb.splits.held_out.fingerprint],
-        "start": climb.start.payload(),
         "budget": climb.budget,
         "seeds": climb.seeds,
         "margin": float(climb.margin),
-        "final_seeds": climb.final_seeds,
+        "start": climb.start.payload() if climb.start else None,
     }
+    if climb.proof is None:
+        settings["splits"] = [climb.splits.dev.fingerprint, climb.splits.held_out.fingerprint]
+        settings["final_seeds"] = climb.final_seeds
+    else:
+        settings["proof"] = [climb.proof.name, climb.proof.target]
+        settings["target_score"] = climb.target_score
     if climb.goal:
         settings["goal"] = climb.goal
     hashed: dict[str, Any] = {key: sha(value) for key, value in settings.items()}
@@ -191,6 +229,7 @@ def read_climb(climb: Climb, record: Ledger) -> ClimbRecord:
     settings = climb_settings(climb)
     _refuse_settings(climb, state, settings)
     refuse_harness_changes(climb, state)
+    _raise_files(climb, changed_sources(state.begun), _FROZEN)
     return state
 
 
@@ -217,6 +256,7 @@ def _warning(climb: Climb, state: ClimbRecord, settings: dict[str, Any]) -> str:
             "Restore it, or start a climb with a new name"
         )
     changed = _changed(harness.get("hashes", {}), frozen["hashes"])
+    changed.update(dict.fromkeys(changed_sources(state.begun)))
     if not changed:
         return ""
     return (
@@ -240,7 +280,7 @@ def climb_page_state(climb: Climb) -> tuple[ClimbRecord, str, Ledger | None]:
         return ClimbRecord(None, [], [], None, [], None), "", None
     with campaign._record() as current:
         state, warning = review_state(climb, current)
-        return state, warning, current
+        return timed_tries(state, current), warning, current
 
 
 def refuse_open_changes(climb: Climb, state: ClimbRecord) -> None:

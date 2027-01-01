@@ -21,6 +21,17 @@ For a witness, review the single Python file at `verifier` against the full targ
 
 Keep the submitted text for replay. Use `proof.check(text)` and `Campaign(path).sheet()` to distinguish `witness_checked` from `lean_checked`. A failed check, timeout or model opinion leaves the claim open. Record partial work as an unconfirmed `Campaign.finding`. For priority, check dated papers and submissions separately, link the closest claim and state the exact difference before ranking or claiming a first.
 
+Use `proof.control(text, label="missing pair", expected=ProofOutcome.REJECTED)` for a known failure. For a known success expect `ProofOutcome.WITNESS_CHECKED` or `ProofOutcome.LEAN_CHECKED`. Compare the returned outcome to the expectation. Investigate any mismatch before trusting the checker. Controls never count as submissions.
+
+For a scored search, register first, then use `Climb(proof=proof, target_score=0, direction="lower", score=count_gaps, budget=12)` instead of supplying data. No runs are reserved. Supply `start` only for a real baseline. Read `trial.results` for each seed's metrics and info. Save the best object and submit its text with `proof.check(text, label=path_string, try_name=trial.name, reason=...)`. Add `climb=climb.name` if names repeat. A score alone never settles the claim. Use `climb.review()` instead of `finish()`. At the limit, ask whether to stop, change method or fund another named climb.
+
+## Research records
+
+- Before either kind of climb, lint the scoring code and list extra inputs under `harness=`. Gauntlet follows local quoted includes from C/C++ files listed or named directly in a candidate or its top-level fields. List other headers, build inputs and data explicitly. Restore frozen bytes after a formatting edit or start a new named climb.
+- Return `conclusion`, `result` (output path) and `cost` in the scorer's `info` when useful. The page shows these with scoring time. Record short unscored runs with `campaign.probe(command, seconds=..., result=...)`.
+- Save `old = campaign.finding(text, evidence_file="best.txt")` for a file under the campaign directory. Use `campaign.finding(revision, corrects=old)` for a correction. Call `campaign.verify()` before relying on attached bytes. Free text in `evidence=` stays unchecked.
+- For a fixed list of cases, call `campaign.plan_cases(names)`. Record each finished job with `campaign.record_spend` in the default log, then `campaign.record_case(name, job_id=..., outcome=..., evidence_file=...)`. Use `completed`, `timed_out`, `failed`, `witness` or `needs_check` and a new job ID for each retry. `campaign.sheet()` counts each case once and charges every attempt. Timeouts leave cases open. Check any claimed witness separately.
+
 ## When the statistics do not fit
 
 A `Study` compares two methods by the mean of one score over independent held-out units nobody has scored or inspected. Say so plainly, rather than stretching a Study, when:
