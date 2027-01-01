@@ -53,6 +53,7 @@ class Rung:
     cost: float
     role: str = "screen"
     seed_cap: int | None = None
+    single_pass: bool = False
 
     def __post_init__(self) -> None:
         """Reject invalid labels, roles, sizes, scales, costs, and seed caps."""
@@ -64,7 +65,9 @@ class Rung:
             raise ValueError(f"scale must be positive, got {self.scale}")
         if self.examples < 2:
             raise ValueError(f"examples must be at least 2, got {self.examples}")
-        if self.seeds < 2:
+        if self.single_pass and (self.seeds != 1 or self.cap != 1):
+            raise ValueError("a single pass needs exactly one evaluation per arm")
+        if not self.single_pass and self.seeds < 2:
             raise ValueError(f"seeds must be at least 2, got {self.seeds}")
         if self.seeds > self.examples:
             raise ValueError(f"seeds ({self.seeds}) cannot exceed examples ({self.examples})")

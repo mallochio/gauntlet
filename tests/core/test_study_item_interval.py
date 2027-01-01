@@ -195,7 +195,9 @@ def test_the_default_coverage_leaves_the_spec_hash_of_existing_studies_alone() -
     covering = Claim(smallest_effect=0.3, covers="seeds_and_items", expected_item_sd=0.4)
     payload = _study(_evaluate, covering).spec_payload()["claim"]
     assert (payload["covers"], payload["expected_item_sd"]) == ("seeds_and_items", 0.4)
-    with pytest.raises(ValueError, match="covers must be 'seeds' or 'seeds_and_items'"):
+    with pytest.raises(ValueError, match="covers must be"):
+        Claim(covers="unknown")
+    with pytest.raises(ValueError, match="expected_item_sd"):
         Claim(covers="items")
     with pytest.raises(ValueError, match="expected_item_sd must be positive"):
         Claim(expected_item_sd=0.0)

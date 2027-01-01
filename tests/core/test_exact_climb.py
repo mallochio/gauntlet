@@ -41,6 +41,72 @@ def test_one_try_needs_registration_but_no_unseen_data_or_start(tmp_path: Path) 
     assert not Ledger.open(tmp_path / "campaign.jsonl").has("opening_started")
 
 
+def test_extensions_require_a_person_and_the_matching_hash(tmp_path, monkeypatch) -> None:
+    proof = construction(tmp_path)
+    proof.register()
+    climb = Climb(score=score, proof=proof, target_score=0, direction="lower", seeds=2, budget=3)
+    climb.attempt(Arm("short", {}), reason="cheaper")
+    original = Campaign(tmp_path).path.read_bytes()
+    request = {"runs": 2, "by": "lead", "reason": "try larger arrays"}
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    with pytest.raises(PermissionError):
+        climb.approve_extension(**request)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "wrong")
+    with pytest.raises(PermissionError):
+        climb.approve_extension(**request)
+    assert Campaign(tmp_path).path.read_bytes() == original
+
+
+def test_extensions_keep_the_best_and_require_fresh_approval(tmp_path, monkeypatch) -> None:
+    proof = construction(tmp_path)
+    proof.register()
+    climb = Climb(score=score, proof=proof, target_score=0, direction="lower", seeds=2, budget=3)
+    climb.attempt(Arm("short", {}), reason="cheaper")
+    original = Campaign(tmp_path).path.read_bytes()
+    request = {"runs": 2, "by": "lead", "reason": "try larger arrays"}
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: prompt.split()[1])
+    climb.approve_extension(**request)
+    with pytest.raises(ClimbStoppedError):
+        climb.approve_extension(**request)
+    assert climb.budget == 3 and replace(climb).remaining == 1
+    assert not climb.attempt(Arm("worse", {"missing": 4}), reason="more variety").kept
+    with pytest.raises(ClimbStoppedError):
+        climb.attempt(Arm("extra", {}), reason="overrun")
+    with pytest.raises(SpecChangedError):
+        replace(climb, budget=5).approve_extension(**request)
+    climb.approve_extension(**request)
+    assert replace(climb).attempt(Arm("better", {"missing": 2}), reason="another array").kept
+    for report in (climb.sheet(), climb.review()):
+        assert "Runs used: 6 of 7" in report and "Original budget: 3" in report
+        assert "Round 3: lead approved 2" in report and "Previous best: short" in report
+        assert "Best so far: better" in report and "try larger arrays" in report
+    assert Campaign(tmp_path).path.read_bytes().startswith(original)
+    assert proof.check(VALID)
+    with pytest.raises(ClimbStoppedError, match="accepted"):
+        climb.approve_extension(**request)
+
+
+def test_extension_cannot_apply_to_another_campaign_state(tmp_path, monkeypatch) -> None:
+    proof = construction(tmp_path)
+    proof.register()
+    climb = Climb(score=score, proof=proof, target_score=9, budget=1)
+    climb.attempt(Arm("first", {}), reason="try one")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+
+    def approve(prompt):
+        Campaign(tmp_path).finding("A new result arrived")
+        return prompt.split()[1]
+
+    monkeypatch.setattr("builtins.input", approve)
+    with pytest.raises(ClimbStoppedError, match="changed"):
+        climb.approve_extension(runs=2, by="lead", reason="retry")
+    assert not climb.remaining
+    with pytest.raises(ValueError, match="only exact"):
+        Climb(items=range(12), score=score, budget=20).approve_extension(runs=2, by="lead", reason="retry")
+
+
 def test_only_an_accepted_submission_settles_the_registered_goal(tmp_path: Path) -> None:
     proof = construction(tmp_path)
     proof.register()

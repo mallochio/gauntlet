@@ -75,8 +75,14 @@ def exact_summary(climb: Any, record: Any, campaign: Ledger | None) -> tuple[str
     bound = "at least" if climb.direction == "higher" else "at most"
     best = record.best
     progress = f"Best so far: {best.name} ({climb.metric}: {best.score:.6g})." if best else "No completed scores yet."
-    goal = f"Target: {bound} {climb.target_score:g}. Runs used: {record.spent} of {climb.budget}."
-    return f"{progress} {goal}", _next_check(climb, record, campaign)
+    goal = f"Target: {bound} {climb.target_score:g}. Runs used: {record.spent} of {record.limit(climb)}."
+    history = [f"Original budget: {climb.budget} runs."] if record.extensions else []
+    for number, item in enumerate(record.extensions, 2):
+        history.append(
+            f"Round {number}: {item['by']} approved {item['runs']} more runs after {item['spent']} used. "
+            f"Previous best: {item['best']}. Reason: {item['reason']}"
+        )
+    return " ".join([progress, goal, *history]), _next_check(climb, record, campaign)
 
 
 def check_text(attempt: dict[str, Any], *, html: bool) -> str:

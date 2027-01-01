@@ -4,7 +4,53 @@ from pathlib import Path
 
 import pytest
 
-from gauntlet import Campaign, LedgerIntegrityError, SpecChangedError
+from gauntlet import Campaign, LedgerIntegrityError, Proof, ProofOutcome, SpecChangedError
+
+
+@pytest.fixture
+def registered_cases(tmp_path: Path):
+    checker = tmp_path / "verify.py"
+    checker.write_text("def verify(target, text): return int(text)**2 == int(target)")
+    scope = tmp_path / "scope.py"
+    scope.write_text(
+        "import json\ndef verify(target, text):\n"
+        "    return json.loads(text) == [{'case':str(i), 'target':str(i*i)} for i in range(1, int(target)+1)]"
+    )
+    coverage = Proof(name="exhaustive", target="2", verifier=scope, campaign=tmp_path)
+    coverage.register()
+    proofs = {n: Proof(name=n, target=str(int(n) ** 2), verifier=checker, campaign=tmp_path) for n in ("1", "2")}
+    for proof in proofs.values():
+        proof.register()
+    return proofs, coverage
+
+
+def test_complete_requires_both_exact_evidence_and_the_frozen_case_list(tmp_path: Path, registered_cases) -> None:
+    campaign = Campaign(tmp_path)
+    proofs, coverage = registered_cases
+    names = {n: p.name for n, p in proofs.items()}
+    manifest = campaign.plan_cases(names, proofs=names, coverage=coverage.name)
+    assert manifest
+    with pytest.raises(SpecChangedError):
+        campaign.plan_cases(names, proofs={"1": "2", "2": "1"}, coverage=coverage.name)
+    for name in names:
+        (tmp_path / name).write_text(name)
+        campaign.record_spend(name, dollars=0, seconds=1, source="test")
+        campaign.record_case(name, job_id=name, outcome="completed", evidence_file=name)
+    assert proofs["1"].check("1") and proofs["2"].check("-2", label="2")
+    assert "Outstanding cases: 2." in campaign.sheet()
+    assert proofs["2"].check("2")
+    assert not coverage.check("[]")
+    assert coverage.control(manifest, label="positive", expected=ProofOutcome.WITNESS_CHECKED)
+    assert coverage.check(manifest + " ")
+    assert not campaign.cases_complete and "coverage unverified" in campaign.sheet()
+    assert coverage.check(manifest)
+    assert Campaign(tmp_path).cases_complete and "All cases and coverage checked" in campaign.sheet()
+    (tmp_path / "1").write_text("-1")
+    assert not campaign.cases_complete and "Outstanding cases: 1." in campaign.sheet()
+    (tmp_path / "1").write_text("1")
+    campaign.record_spend("retry", dollars=0, seconds=1, source="test")
+    campaign.record_case("2", job_id="retry", outcome="timed_out")
+    assert not campaign.cases_complete
 
 
 def test_verify_checks_original_bytes_through_continuations(tmp_path: Path) -> None:

@@ -10,6 +10,7 @@ from gauntlet.checkin import CheckIn
 from gauntlet.fingerprint import canonical_json
 from gauntlet.progress import BriefProgress, StudyProgress
 from gauntlet.review_html import esc, inline, is_brief, num, plain_candidate, short, table
+from gauntlet.study_units import design_sd, unit_ids
 
 if TYPE_CHECKING:
     from gauntlet.study_check import StudyCheck
@@ -21,7 +22,7 @@ def facts(study: Any) -> str:
     items = [
         ("Metric", f"{claim.metric}; {claim.direction} is better"),
         ("Smallest effect", num(claim.smallest_effect)),
-        ("Expected seed SD", num(claim.expected_seed_sd)),
+        ("Expected unit SD" if claim.covers == "items" else "Expected seed SD", num(design_sd(claim))),
         ("Power target", f"{claim.target_power:.0%} at {1 - claim.alpha:.0%} interval"),
         ("Confirm test", f"paired t, {1 - claim.alpha:.0%} interval"),
         ("Splits", f"{splits.dev.size} dev / {splits.held_out.size} held-out"),
@@ -34,6 +35,8 @@ def claim_notes(study: Any) -> list[str]:
     """Render the guards, interval coverage, and skew rule in plain words."""
     claim = study.claim
     covers = "seeds and the choice of items" if claim.covers == "seeds_and_items" else "seeds on these items"
+    if claim.covers == "items":
+        covers = "the choice of independent units, each weighted equally"
     lines = [f"<p><b>Interval covers</b> {esc(covers)}. <b>Skew check</b> {esc(claim.skew_check)}.</p>"]
     lines += [
         f"<p><b>Guard</b> <code>{esc(guard.name)}</code> ({esc(guard.direction)} is better) may not worsen by more "
@@ -67,8 +70,14 @@ def ladder(study: Any) -> str:
     rows = []
     for rung in study.ladder.rungs:
         split = study.splits.for_role(rung.role).name
+        if rung.single_pass:
+            count = len(unit_ids(study.splits.for_role(rung.role)))
+            rows.append([rung.label, str(count), split, "1", str(rung.examples), num(rung.full_cost)])
+            continue
         seeds = str(rung.seeds) if rung.cap == rung.seeds else f"{rung.seeds}-{rung.cap}"
         rows.append([rung.label, num(rung.scale), split, seeds, str(rung.examples), num(rung.full_cost)])
+    if study.claim.covers == "items":
+        return table(["Rung", "Units", "Split", "Passes per arm", "Items", "Full cost"], rows, {1, 3, 4, 5})
     return table(["Rung", "Compute", "Split", "Seeds", "Items", "Full cost"], rows, {1, 3, 4, 5})
 
 
@@ -253,7 +262,7 @@ def climb_boundaries(climb: Any, record: Any, spend: list[dict[str, Any]] | None
     """Render the climb's scoring-run cost, unseen-data status, and recorded spend."""
     opened = record.winner is not None or bool(record.final_runs) or record.result is not None
     items = [
-        ("All runs used", f"{record.spent} of {climb.budget}"),
+        ("All runs used", f"{record.spent} of {record.limit(climb)}"),
         ("Tries left", str(record.remaining(climb)))
         if climb.proof
         else ("Runs left for tries", str(record.remaining(climb))),

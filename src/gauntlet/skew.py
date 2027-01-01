@@ -35,8 +35,8 @@ from typing import TYPE_CHECKING
 
 from gauntlet.estimates import sample_sd
 from gauntlet.ledger import Ledger
-from gauntlet.pairs import improvements
 from gauntlet.skew_limits import SEED_COUNTS, stored_limits, version_group
+from gauntlet.study_units import improvements
 
 if TYPE_CHECKING:
     from gauntlet.spec import Study
@@ -68,11 +68,11 @@ class SkewCheck:
         """Return whether a few seeds did much better than the rest."""
         return self.skew >= self.limit or self.median_skew >= self.median_limit
 
-    def numbers(self) -> str:
+    def numbers(self, unit: str = "seed pairs") -> str:
         """Return both skew measures with their limits."""
         return (
             f"skew {self.skew:+.2f} against a limit of {self.limit:.2f}; around the medians "
-            f"{self.median_skew:+.2f} against {self.median_limit:.2f}; {self.pairs} seed pairs"
+            f"{self.median_skew:+.2f} against {self.median_limit:.2f}; {self.pairs} {unit}"
         )
 
 
@@ -159,7 +159,7 @@ def pooled_skew(groups: Sequence[Sequence[float]]) -> SkewCheck | None:
 
 
 def observed_skew(study: Study, ledger: Ledger) -> SkewCheck | None:
-    """Return the pooled skew of every counted seed pair in the ledger."""
+    """Return the pooled skew of every counted pair of seeds or independent units."""
     return pooled_skew([improvements(study, ledger, rung) for rung in study.ladder.rungs])
 
 

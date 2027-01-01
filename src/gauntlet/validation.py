@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from gauntlet.preflight.core import near_duplicates, overlapping_keys
 from gauntlet.stats import MAX_SAMPLE_SIZE, fits, seeds_for_power
+from gauntlet.study_units import check_units
 
 if TYPE_CHECKING:
     from gauntlet.spec import Study
@@ -102,8 +103,10 @@ def _warn_costs(study: Study) -> None:
 
 def validate_study(study: Study) -> None:
     """Run every static plan check, with messages that name the fix."""
-    max_seeds = study.ladder.rungs[-1].seeds
-    _check_power(study, max_seeds)
+    if study.claim.covers == "items":
+        check_units(study)
+    else:
+        _check_power(study, study.ladder.rungs[-1].seeds)
     _check_budget(study)
     _check_splits(study)
     duplicates = near_duplicate_warning(study)

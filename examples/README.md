@@ -81,14 +81,11 @@ list match a larger share of each inscription's words. It differs from the templ
 
 - **The unit is the inscription.** The evaluator returns one score per inscription in
   `info["item_scores"]`, keyed by a stable id. Score related rows, such as copies or fragments of one
-  object, as one unit, because the interval treats units as independent. A shared `cluster_key` keeps
-  related rows on one side of the split but does not change the interval.
-- **`Claim(covers="seeds_and_items")` decides the verdict.** The method gives the same answer at every
-  seed, so the interval comes from the inscriptions: the paired t interval across held-out inscriptions.
-  The dry run's and summary's seed warnings are expected. Set `expected_item_sd` from the development
-  data, as the example does, and set `expected_seed_sd` small.
-- **The ladder is one screen and the confirm rung, with two seeds.** Both rungs use the same compute.
-  The screen reads only development inscriptions and the confirm rung reads the held-out ones once.
+  object, as one unit. Use the same `cluster_key` on both splits and return one score per distinct key.
+- **`Claim(covers="items")` uses a paired t interval across held-out inscriptions.** Set `expected_item_sd`
+  from the spread of paired improvements on development data. Each inscription has equal weight.
+- **Omit the ladder.** Each rule runs once on development inscriptions. If the screen passes and enough
+  held-out units remain for the measured spread, each rule runs once on the held-out inscriptions.
 - **The data is frozen.** The example draws a synthetic corpus from a fixed seed to stay offline. A real
   study reads a file listed under `harness=`, so an edit changes the spec hash.
 

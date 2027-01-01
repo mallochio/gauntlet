@@ -37,6 +37,7 @@ from gauntlet.preflight.inputs import base_function
 from gauntlet.review import render_review
 from gauntlet.sheet import render_sheet
 from gauntlet.study_check import check_study
+from gauntlet.study_units import fixed_ladder
 from gauntlet.synthetic import Rung
 from gauntlet.validation import validate_study
 
@@ -158,6 +159,10 @@ class Study:
             raise ValueError("study hypothesis must not be empty")
         if self.baseline.name == self.treatment.name:
             raise ValueError("baseline and treatment arms must have different names")
+        if self.claim.covers == "items":
+            object.__setattr__(self, "ladder", fixed_ladder(self.splits, self.ladder))
+        elif any(rung.single_pass for rung in self.ladder.rungs):
+            raise ValueError("single-pass rungs require covers='items'")
         if self.checks is not None or self.harness:
             object.__setattr__(self, "preflight", _compose(self))
         elif not self.preflight:
@@ -170,7 +175,7 @@ class Study:
             self.variant.validate(self)
 
     def check(self, *, pilot: bool = True, workers: int = 1) -> StudyCheck:
-        """Return a dry-run report, optionally evaluating two pilot pairs per arm.
+        """Return a dry run, optionally evaluating two pilot pairs or one for deterministic methods.
 
         ``workers`` above 1 calls the preflight checks and the evaluator for that many rungs, arms, or pilot
         seeds at once, in threads, so both must be thread-safe; the report is the same as with one worker.

@@ -2,23 +2,19 @@
 
 ``run_study(study, campaign="runs/sft")`` runs a study in ``runs/sft/<spec hash>``, so a rerun of the same
 spec lands in its own directory. A run directory under a campaign directory joins that campaign too.
-The campaign keeps ``campaign.jsonl``, a hash-chained record of each study it admitted, each refusal, and
-each held-out opening with the hash of the ``sealed_open`` record in that study's ledger. Before a study
-runs and again before its held-out split opens, the campaign refuses a study when any of its held-out items
-was already opened, run on as development data, or explored, and a ledger that no longer holds an opening the
-campaign recorded. For open-ended work, ``explored`` records the items looked at and ``finding`` what they
-suggested; ``sheet`` lists both.
+The hash-chained campaign record protects held-out items across studies and tracks exact checks,
+case coverage and unconfirmed findings. A study must retain every opening its campaign recorded.
 """
 
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from gauntlet.cases import case_lines, plan_cases, record_case
+from gauntlet.cases import case_lines, case_status, plan_cases, record_case
 from gauntlet.checkin_state import _non_negative, continuation_chain, record_spend, relative_link, same_continuation
 from gauntlet.evidence import attachment, verify_attachments
 from gauntlet.gates import Verdict
@@ -175,16 +171,23 @@ class Campaign:
         """Log an unscored test without executing the command or charging a scoring run."""
         if not command.strip() or not result.strip():
             raise ValueError("a probe needs a command and result")
+        seconds = _non_negative("seconds", seconds)
         with self._record() as record:
-            record.append(
-                "probe",
-                {"command": command, "seconds": _non_negative("seconds", seconds), "result": result, "at": timestamp()},
-            )
+            record.append("probe", {"command": command, "seconds": seconds, "result": result, "at": timestamp()})
 
-    def plan_cases(self, cases: Iterable[str]) -> None:
-        """Fix the ordered cases to cover in this campaign."""
+    def plan_cases(
+        self, cases: Iterable[str], *, proofs: Mapping[str, str] | None = None, coverage: str | None = None
+    ) -> str | None:
+        """Freeze the cases and optional proof names; return the exact JSON for the coverage checker."""
         with self._record() as record:
-            plan_cases(record, cases)
+            return plan_cases(record, cases, proofs, coverage)
+
+    @property
+    def cases_complete(self) -> bool:
+        """Require checked evidence for every case and checked coverage of the scope."""
+        with self._record() as record:
+            outstanding, covered = case_status(record)
+            return covered and not outstanding
 
     def record_case(self, case: str, *, job_id: str, outcome: str, evidence_file: str | Path | None = None) -> None:
         """Record one attempt against a job in this campaign's default spend log."""

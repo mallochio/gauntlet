@@ -13,6 +13,36 @@ from gauntlet import Ledger
 SKILL = Path(__file__).resolve().parents[2] / "skills" / "gauntlet"
 
 
+def test_snapshot_resumes_from_frozen_imports_and_data_after_working_edits(tmp_path: Path) -> None:
+    cmd = [sys.executable, "-m", "gauntlet.snapshot"]
+    runner = tmp_path / "climb.py"
+    runner.write_text(
+        "from model import score\nfrom gauntlet import Arm, Climb\nimport sys\n"
+        "climb = Climb(score=score, start=Arm('start', 0), items=range(12), harness=['input'], budget=16)\n"
+        "print(climb.attempt(Arm(sys.argv[1], int(sys.argv[2])), reason='test').score)\n"
+    )
+    model = tmp_path / "model.py"
+    model.write_text("def score(x, ctx): return {'score': x + int(open('input').read())}\n")
+    (tmp_path / "input").write_text("3")
+    create = [*cmd, "create", "frozen", "climb.py", "model.py", "input"]
+    subprocess.run(create, cwd=tmp_path, check=True)
+    run = [*cmd, "run", "frozen"]
+    assert subprocess.check_output([*run, "one", "4"], cwd=tmp_path).strip() == b"7.0"
+    runner.write_text("raise AssertionError()")
+    model.write_text("raise AssertionError()")
+    (tmp_path / "input").write_text("33")
+    assert subprocess.run(create, cwd=tmp_path).returncode
+    assert subprocess.check_output([*run, "two", "5"], cwd=tmp_path).strip() == b"8.0"
+    root = tmp_path / "frozen/project"
+    ledger = root / "runs/climb/campaign.jsonl"
+    assert len(Ledger.open(ledger).events("climb_try")) == 3
+    original = ledger.read_bytes()
+    (root / "model.py").write_text("print('wrong runner')")
+    result = subprocess.run([*run, "three", "8"], cwd=tmp_path, capture_output=True)
+    assert result.returncode and b"snapshot inputs changed" in result.stderr
+    assert not result.stdout and ledger.read_bytes() == original
+
+
 @pytest.mark.skipif(not shutil.which("sh"), reason="setup requires a POSIX shell")
 def test_setup_refuses_overwrites_and_pin_changes_before_install(tmp_path: Path) -> None:
     cmd = ["sh", str(SKILL / "scripts" / "setup.sh")]

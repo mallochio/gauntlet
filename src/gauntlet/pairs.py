@@ -50,13 +50,3 @@ def counted_metrics(study: Study, ledger: Ledger, rung: Rung) -> tuple[list[floa
     baseline = [indexed[(study.baseline.name, seed)][study.claim.metric] for seed in seeds]
     treatment = [indexed[(study.treatment.name, seed)][study.claim.metric] for seed in seeds]
     return baseline, treatment
-
-
-def improvements(study: Study, ledger: Ledger, rung: Rung) -> list[float]:
-    """Return each counted seed pair's improvement, positive when the treatment is better."""
-    try:
-        baseline, treatment = counted_metrics(study, ledger, rung)
-    except (KeyError, ValueError):
-        return []
-    sign = 1.0 if study.claim.direction == "higher" else -1.0
-    return [sign * (treat - base) for base, treat in zip(baseline, treatment, strict=True)]

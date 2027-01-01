@@ -4,7 +4,9 @@ Infer the metric, direction, baseline and scoring code from the goal and project
 
 ## Exact search
 
-Adapt the proof and controls first. In `search.py` set `score`, direction, `target_score` and budget. Supply `start` only for a real baseline. Leave out data and `final_seeds`. No runs are reserved. Example: `.venv/bin/python search.py first candidate.txt 'Try the positive root'`. The starter checks the same text when the score hits the target. For a different stopping rule, submit the actual result with `proof.check(text, label=path_string, try_name=trial.name, climb=climb.name, reason=...)`. At the limit ask whether to stop, change method or fund a new named climb. Never call `finish()` for exact search.
+Adapt the proof and controls first. In `search.py` set `score`, direction, `target_score` and budget. Supply `start` only for a real baseline. Leave out data and `final_seeds`. No runs are reserved. Example: `.venv/bin/python search.py first candidate.txt 'Try the positive root'`. The starter checks the same text when the score hits the target. For a different stopping rule, submit the actual result with `proof.check(text, label=path_string, try_name=trial.name, climb=climb.name, reason=...)`. Never call `finish()` for exact search.
+
+When no more tries fit, show the best result, cumulative cost and reason for another round. Stop unless the lead approves it. For four more scoring runs, use `.venv/bin/python search.py --extend 4 'Research lead' 'Try larger arrays'` with the actual name and reason, or `climb.approve_extension(runs=4, by=..., reason=...)`. Each addition must fund whole tries. The person types the displayed hash. Never type it for them. Continue with the same plan and best result. A new scoring rule needs a new climb.
 
 ## Improve a metric on data
 

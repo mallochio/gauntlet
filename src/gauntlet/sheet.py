@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from gauntlet.seed_reuse import rung_first_seed
+from gauntlet.study_units import design_sd, unit_ids
 
 if TYPE_CHECKING:
     from gauntlet.spec import Arm, Study
@@ -38,10 +39,13 @@ def _claim_lines(study: Study) -> list[str]:
     claim = study.claim
     better = "higher" if claim.direction == "higher" else "lower"
     covers = "seeds and the choice of items" if claim.covers == "seeds_and_items" else "seeds on these items"
+    spread = "seed-to-seed"
+    if claim.covers == "items":
+        covers, spread = "the choice of independent units", "unit-to-unit"
     lines = [
         f"- Metric `{claim.metric}`; the claim is that the treatment makes it {better}. The smallest effect that matters is "
-        f"{_number(claim.smallest_effect)}, and the expected seed-to-seed SD of the difference is "
-        f"{_number(claim.expected_seed_sd)}.",
+        f"{_number(claim.smallest_effect)}, and the expected {spread} SD of the difference is "
+        f"{_number(design_sd(claim))}.",
         f"- Confirmed only when the whole {1 - claim.alpha:.0%} confirm interval is on the better side of zero; "
         f"the plan is sized for {claim.target_power:.0%} power. The interval covers {covers}.",
     ]
@@ -57,8 +61,14 @@ def _ladder_lines(study: Study) -> list[str]:
     """Render the ladder as a table, one row per rung."""
     ladder = study.ladder
     rows = ["| Rung | Compute | Split | Seeds | Items |", "| --- | --- | --- | --- | --- |"]
+    if study.claim.covers == "items":
+        rows[0] = "| Rung | Independent units | Split | Passes per arm | Items |"
     for rung in ladder.rungs:
         split = study.splits.for_role(rung.role).name
+        if rung.single_pass:
+            count = len(unit_ids(study.splits.for_role(rung.role)))
+            rows.append(f"| {rung.label} | {count} | {split} | 1 | {rung.examples} |")
+            continue
         seeds = f"{rung.seeds}" if rung.cap == rung.seeds else f"{rung.seeds}, up to {rung.cap}"
         name = rung.label if rung.label == rung.role else f"{rung.label} ({rung.role})"
         rows.append(f"| {name} | {_number(rung.scale)} | {split} | {seeds} | {rung.examples} |")
